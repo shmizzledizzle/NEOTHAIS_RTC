@@ -2,7 +2,7 @@
 
 An `InputMethodService` that hosts the web prototype in a WebView and turns its output
 into `InputConnection` calls. The gesture engine is not reimplemented: `geometry.js`,
-`layout.js` and `engine.js` are the same files the browser demo runs and the 62-test suite
+`layout.js` and `engine.js` are the same files the browser demo runs and the 93-test suite
 covers, staged into the APK's assets at build time from the repo root. There is one source
 of truth for the input logic.
 
@@ -42,6 +42,12 @@ Same gestures as the web prototype:
 | hold 350 ms | radial numbers and symbols |
 | flick left on A | shift; again for caps lock |
 | flick down / up / right on H | space / backspace / enter |
+| flick up on H and keep holding | delete repeatedly, accelerating |
+| tap a suggestion chip | swap the typed prefix for that word |
+
+Suggestions appear in the strip above the arcs and are only ever applied by tapping one —
+space and enter never substitute anything. The word list is bundled, and the app has no
+`INTERNET` permission, so nothing you type can leave the device.
 
 ## Building
 
@@ -72,7 +78,7 @@ export PATH="$JAVA_HOME/bin:$PATH"
 ~/android-toolchain/gradle-8.7/bin/gradle --no-daemon assembleDebug
 ```
 
-Output: `app/build/outputs/apk/debug/app-debug.apk` (~470 KB).
+Output: `app/build/outputs/apk/debug/app-debug.apk` (~507 KB).
 
 ## Two implementation details worth knowing
 

@@ -304,7 +304,7 @@ Web prototype (spec §7.4), zero dependencies, ES modules.
 
 ```
 npm start     # static server; prints a LAN URL to open on a phone
-npm test      # 62 unit tests: geometry, layout validation, gesture engine
+npm test      # 93 unit tests: geometry, layout validation, gesture engine, suggestions
 node tools/audit-collisions.mjs neothais_layout.json neothais_layout_v2.json
               # layout reachability audit; non-zero exit if a token is unreachable
 ```
@@ -317,6 +317,8 @@ node tools/audit-collisions.mjs neothais_layout.json neothais_layout_v2.json
 | `src/geometry.js` | polar transform, zone resolution, wheel geometry | §2.1, §7.2 |
 | `src/engine.js` | tap / flick / chord state machine, DOM-free | §4, §5.2, §7.3 |
 | `src/renderer.js` | frosted arcs, glyphs, kinetic feedback, symbol wheel | §6 |
+| `src/predict.js` | word suggestions — offered, never applied automatically | departs from §1.5 |
+| `data/words-en.json` | bundled 5,000-word frequency list | — |
 | `src/app.js` | pointer binding — the only platform-specific module | §7.4 |
 | `tools/audit-collisions.mjs` | flick/chord collision analysis | — |
 | `android/` | Android `InputMethodService` — the system keyboard | §7.4 |

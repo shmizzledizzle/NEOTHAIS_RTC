@@ -178,6 +178,29 @@ export function screenFlickDirection(dx, dy) {
   return 'left';
 }
 
+/** Screen-space unit vectors for the four cardinal flicks. */
+const SCREEN_DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+
+/**
+ * How much a cardinal flick at sweep angle `theta` runs *along* the arc versus *across* it.
+ *
+ * A tangential flick is the same physical motion as a chord sweep into the neighbouring
+ * zone; a radial one cannot be confused with anything. Used by the collision audit to find
+ * unreachable gestures, and by the engine to decide which flicks are safe to resolve early
+ * (before touch-up) for auto-repeat.
+ *
+ * @returns {{tangential:number, radial:number, toward:1|-1}} `toward` is the direction
+ *   along the arc that this flick pushes (+1 = increasing sweep angle).
+ */
+export function screenFlickAlignment(theta, dir) {
+  const tangent = [-Math.sin(theta * DEG), -Math.cos(theta * DEG)];
+  const radial = [Math.cos(theta * DEG), -Math.sin(theta * DEG)];
+  const d = SCREEN_DIRS[dir];
+  const dotT = d[0] * tangent[0] + d[1] * tangent[1];
+  const dotR = d[0] * radial[0] + d[1] * radial[1];
+  return { tangential: Math.abs(dotT), radial: Math.abs(dotR), toward: dotT >= 0 ? 1 : -1 };
+}
+
 /** SVG path for one annular sector (a zone), for the renderer. */
 export function sectorPath(origin, rMin, rMax, a0, a1) {
   const p = (r, a) => fromPolar(r, a, origin);

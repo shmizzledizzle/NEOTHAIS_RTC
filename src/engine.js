@@ -27,6 +27,7 @@ import {
   toPolar,
   resolveZone,
   screenFlickDirection,
+  screenFlickAlignment,
   angleDelta,
   buildWheel,
   resolveWheelItem,
@@ -36,8 +37,9 @@ import { chordKey } from './layout.js';
 /** @typedef {'commit'|'command'|'modifier'|'haptic'|'zone'|'trail'|'wheel'|'reject'} EventType */
 
 const ev = {
-  commit: (text, source) => ({ type: 'commit', text, source }),
-  command: (name) => ({ type: 'command', name }),
+  commit: (text, source, via) => ({ type: 'commit', text, source, via }),
+  command: (name, via) => ({ type: 'command', name, via }),
+  repeat: (phase) => ({ type: 'repeat', phase }),
   modifier: (shiftNext, capsLock) => ({ type: 'modifier', shiftNext, capsLock }),
   haptic: (kind) => ({ type: 'haptic', kind }),
   zone: (phase, zoneId) => ({ type: 'zone', phase, zoneId }),
@@ -64,7 +66,7 @@ export class RTCInputProcessor {
   }
 
   reset() {
-    /** @type {'IDLE'|'TRACKING'|'WHEEL'|'CONSUMED'} */
+    /** @type {'IDLE'|'TRACKING'|'WHEEL'|'REPEAT'|'CONSUMED'} */
     this.state = 'IDLE';
     this.touch = null;
     this.stickyWheel = null;
@@ -83,6 +85,7 @@ export class RTCInputProcessor {
     const events = [];
     if (this.touch?.zone) events.push(ev.zone('exit', this.touch.zone.id));
     if (this.state === 'WHEEL') events.push(ev.wheel('close', null));
+    if (this.state === 'REPEAT') events.push(ev.repeat('stop'));
     this.touch = null;
     this.state = 'IDLE';
     return events;
@@ -124,6 +127,8 @@ export class RTCInputProcessor {
       path: [{ zone, t, x, y }],
       consumed: false,
       wheel: null,
+      repeat: null,
+      diag: null,
     };
     this.state = 'TRACKING';
 
@@ -186,7 +191,12 @@ export class RTCInputProcessor {
    * @returns {Array<object>} events
    */
   poll(t) {
-    if (this.state !== 'TRACKING' || !this.touch || this.touch.consumed) return [];
+    if (this.state === 'REPEAT') return this.#pollRepeat(t);
+    if (this.state !== 'TRACKING' || !this.touch) return [];
+
+    const armed = this.#tryArmRepeat(t);
+    if (armed) return armed;
+    if (this.touch.consumed) return [];
 
     const { x, y } = this.touch.last;
     const dist = Math.hypot(x - this.touch.x0, y - this.touch.y0);
@@ -200,13 +210,77 @@ export class RTCInputProcessor {
     return [ev.haptic('heavy'), ev.wheel('open', wheel), ev.wheel('preview', wheel, null)];
   }
 
+  /**
+   * Arm auto-repeat for a flick that is being held (swipe up on H, then hold, to keep
+   * deleting).
+   *
+   * Only commands listed in `repeatable_commands` repeat, and only on flicks whose
+   * direction is *radial* at that zone. Radial means the stroke cannot also be read as a
+   * sweep along the arc, so firing early — before touch-up, which is what makes repeat
+   * possible at all — can never steal a gesture from the chord classifier.
+   */
+  #tryArmRepeat(t) {
+    const touch = this.touch;
+    if (touch.repeat || touch.consumed || this.s.repeatableCommands.length === 0) return null;
+
+    const { x, y } = touch.last;
+    const dx = x - touch.x0;
+    const dy = y - touch.y0;
+    const dist = Math.hypot(dx, dy);
+    if (dist <= this.s.flickThresholdPx) return null;
+
+    const dir = screenFlickDirection(dx, dy);
+    const mapping = touch.zone.flicks[dir];
+    if (!mapping || mapping.kind !== 'command') return null;
+    if (!this.s.repeatableCommands.includes(mapping.name)) return null;
+
+    const mid = (touch.zone.a0 + touch.zone.a1) / 2;
+    if (screenFlickAlignment(mid, dir).tangential >= 0.7) return null;
+
+    touch.repeat = { name: mapping.name, dir, lastFire: t, interval: this.s.repeatIntervalMs };
+    touch.consumed = true;
+    this.state = 'REPEAT';
+    touch.diag = { zone: touch.zone.id, kind: 'flick-hold', dir, dist: Math.round(dist) };
+
+    // The first one fires now, so a flick-and-hold feels immediate rather than waiting out
+    // the repeat delay. `repeat_delay_ms` then gates the second.
+    return [...this.#runCommand(mapping.name), ev.repeat('start')];
+  }
+
+  /** Keep firing a held command while the thumb stays out past the threshold. */
+  #pollRepeat(t) {
+    const touch = this.touch;
+    if (!touch || !touch.repeat) return [];
+
+    const { x, y } = touch.last;
+    const dx = x - touch.x0;
+    const dy = y - touch.y0;
+    if (Math.hypot(dx, dy) <= this.s.flickThresholdPx * 0.6) return [];
+    if (screenFlickDirection(dx, dy) !== touch.repeat.dir) return [];
+
+    const first = touch.repeat.count === undefined;
+    const wait = first ? this.s.repeatDelayMs : touch.repeat.interval;
+    if (t - touch.repeat.lastFire < wait) return [];
+
+    touch.repeat.count = (touch.repeat.count ?? 0) + 1;
+    touch.repeat.lastFire = t;
+    // Accelerate, the way a held key does, so deleting a sentence is not a chore.
+    touch.repeat.interval = Math.max(
+      this.s.repeatMinIntervalMs,
+      Math.round(touch.repeat.interval * 0.86),
+    );
+    return this.#runCommand(touch.repeat.name);
+  }
+
   /** @returns {Array<object>} events */
   onTouchUp(x, y, t) {
     if (!this.touch) return [];
     const touch = this.touch;
     const events = [];
 
-    if (this.state === 'WHEEL') {
+    if (this.state === 'REPEAT') {
+      events.push(ev.repeat('stop'));
+    } else if (this.state === 'WHEEL') {
       const picked = resolveWheelItem(x, y, touch.wheel);
       events.push(ev.wheel('close', touch.wheel));
       this.stickyWheel = null;
@@ -255,14 +329,19 @@ export class RTCInputProcessor {
       if (this.s.flickTimeoutMs > 0 && duration > this.s.flickTimeoutMs) {
         return [ev.reject('flick-timeout')];
       }
-      const dir = screenFlickDirection(dx, dy);
-      const mapping = zone.flicks[dir];
-      if (!mapping) return [ev.reject(`unmapped-flick:${zone.id}:${dir}`), ev.haptic('reject')];
-      return this.#execute(mapping);
+      // Fails the speed test => a rolling thumb, not a flick. Fall through to the tap.
+      if (this.#isFlick(dist, duration)) {
+        const dir = screenFlickDirection(dx, dy);
+        const mapping = zone.flicks[dir];
+        this.touch.diag = { zone: zone.id, kind: 'flick', dir, dist: Math.round(dist), ms: Math.round(duration) };
+        if (!mapping) return [ev.reject(`unmapped-flick:${zone.id}:${dir}`), ev.haptic('reject')];
+        return this.#execute(mapping);
+      }
     }
 
     // ---- 3. Tap: everything else (§4.1)
     this.lastTap = { zoneId: zone.id, t };
+    this.touch.diag = { zone: zone.id, kind: 'tap', dist: Math.round(dist), ms: Math.round(duration) };
     return this.#execute(zone.tapToken, 'tap');
   }
 
@@ -303,7 +382,10 @@ export class RTCInputProcessor {
     if (Math.abs(pEnd.r - touch.polar0.r) > arc.chordDrift) return null;
 
     const chord = this.#matchChord(distinct);
-    if (chord) return this.#commitText(chord.output, 'chord');
+    if (chord) {
+      this.touch.diag = { zone: distinct.join('>'), kind: 'chord' };
+      return this.#commitText(chord.output, 'chord');
+    }
 
     if (this.s.sequentialSlideFallback) {
       const text = distinct
@@ -315,6 +397,24 @@ export class RTCInputProcessor {
     }
 
     return null;
+  }
+
+  /**
+   * Is a stroke past the flick threshold actually a flick, or a tap with a rolling thumb?
+   *
+   * On a touchscreen a thumb pivots as it presses: a plain tap routinely drifts 25-35px,
+   * which is more than the spec's 24px threshold, so distance alone turns ordinary taps
+   * into flicks. That shows up as a keyboard that types the wrong letter constantly.
+   *
+   * A deliberate flick is separated from a roll by being either decisively long or fast.
+   * The spec's `Δt < 220ms` gate (§4.1) was reaching for this, but duration on its own
+   * also rejects slow deliberate flicks; speed is the property that actually differs.
+   */
+  #isFlick(dist, duration) {
+    if (dist >= this.s.flickCertainPx) return true;
+    if (this.s.flickMinVelocity <= 0) return true;
+    const velocity = duration > 0 ? dist / duration : Infinity;
+    return velocity >= this.s.flickMinVelocity;
   }
 
   /** Was every zone-to-zone transition quick enough to read as one fluid stroke? (§4.2) */
@@ -378,14 +478,14 @@ export class RTCInputProcessor {
       this.shiftNext = false;
       events.push(ev.modifier(this.shiftNext, this.capsLock));
     }
-    events.push(ev.commit(out, source));
+    events.push(ev.commit(out, source, this.touch?.diag ?? null));
     events.push(ev.haptic(source === 'chord' ? 'chord' : 'commit'));
     return events;
   }
 
   #runCommand(name) {
     if (name === 'SHIFT' || name === 'CAPS') return [...this.#applyShiftToken(), ev.haptic('commit')];
-    return [ev.command(name), ev.haptic('commit')];
+    return [ev.command(name, this.touch?.diag ?? null), ev.haptic('commit')];
   }
 
   /**

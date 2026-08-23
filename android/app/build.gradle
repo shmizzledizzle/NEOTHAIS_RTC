@@ -17,6 +17,7 @@ tasks.register('syncWebAssets', Copy) {
         include 'src/**'
         include 'neothais_layout.json'
         include 'neothais_layout_v2.json'
+        include 'data/**'
     }
     into webAssetsDir
 }

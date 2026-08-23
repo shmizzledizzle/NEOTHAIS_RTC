@@ -26,7 +26,7 @@ import androidx.webkit.WebViewClientCompat;
  *
  * The gesture engine is not reimplemented here. The whole input pipeline —
  * {@code geometry.js}, {@code layout.js}, {@code engine.js} — is the same code the web
- * prototype runs and the 62-test suite covers, loaded into a WebView from the app's own
+ * prototype runs and the 93-test suite covers, loaded into a WebView from the app's own
  * assets. This class is the platform shim the README's §7.4 anticipated: it owns the view,
  * and it turns engine output into {@link InputConnection} calls.
  *
@@ -185,6 +185,26 @@ public class NeothaisInputMethodService extends InputMethodService {
                 } else {
                     sendKey(KeyEvent.KEYCODE_ENTER);
                 }
+            });
+        }
+
+        /**
+         * Swap the typed prefix for an accepted suggestion, as one edit so the field sees a
+         * single change rather than a burst of deletes.
+         *
+         * Only ever called from an explicit tap on a suggestion chip. Nothing in the
+         * keyboard rewrites text on its own.
+         */
+        @JavascriptInterface
+        public void replaceWord(final int prefixLength, final String text) {
+            if (text == null || prefixLength < 0) return;
+            main.post(() -> {
+                InputConnection ic = getCurrentInputConnection();
+                if (ic == null) return;
+                ic.beginBatchEdit();
+                if (prefixLength > 0) ic.deleteSurroundingText(prefixLength, 0);
+                ic.commitText(text, 1);
+                ic.endBatchEdit();
             });
         }
 

@@ -3,7 +3,7 @@
 Everything the working prototype does differently from `README.md`, and why. The README is
 treated as the specification; this file is the engineering log against it.
 
-Each item is reproducible: the unit suite (`npm test`, 62 tests) encodes the resolved
+Each item is reproducible: the unit suite (`npm test`, 93 tests) encodes the resolved
 behaviour, and `node tools/audit-collisions.mjs` re-derives the layout findings from
 geometry rather than from opinion.
 
@@ -173,13 +173,89 @@ zones are resolved by angle, per the JSON.
 
 ## Verified
 
-- `npm test` — 62 unit tests over `geometry.js`, `layout.js`, `engine.js`: every gesture
-  class, both layouts, the whole alphabet, and the failure modes above as regressions.
+- `npm test` — 93 unit tests over `geometry.js`, `layout.js`, `engine.js`, `predict.js`:
+  every gesture class, both layouts, the whole alphabet, held repeat and its acceleration,
+  the rolling-thumb rule, and the failure modes above as regressions.
 - `node tools/audit-collisions.mjs` — layout reachability; exits non-zero on an
   unreachable token.
 - Driven live in Chrome: 49 end-to-end gesture checks against the wired app (all taps,
   flicks, chords, shift/caps, both symbol layers, wheel cancel, off-arc rejection), plus
   typing "the stars in the east" and confirming repeats like "see" survive.
+
+## 9. A tap on a phone is not a tap on a mouse
+
+First real-thumb session, from the on-screen counters: **33 characters, 69 gestures, 33
+backspaces.** Half the input was correction.
+
+The cause is that a thumb pivots as it presses. A deliberate tap routinely drifts 25–35px
+on a phone, and the spec's flick threshold is 24px (§4.1), so ordinary taps were clearing it
+and being delivered as flicks — the keyboard typed a different letter from the one pressed,
+and every second gesture was a fix. On a desktop mouse, taps land on one pixel, which is why
+none of the automated work caught it.
+
+A flick is now separated from a rolling thumb by being either decisively long or fast:
+
+| setting | default | meaning |
+| :--- | :--- | :--- |
+| `flick_threshold_px` | 30 | below this it is always a tap |
+| `flick_certain_px` | 55 | above this it is always a flick, at any speed |
+| `flick_min_velocity` | 0.22 px/ms | between the two, speed decides |
+
+The spec's `Δt < 220ms` gate was reaching for this same idea, but duration alone also
+rejects slow deliberate flicks; speed is the property that actually differs between the two
+gestures. Anything failing the test falls through to the tap rather than being dropped.
+
+The turn-it-off switch is `flick_min_velocity: 0`.
+
+**Consequence:** a slow, short drag now types the letter it started on. To flick slowly you
+have to go past `flick_certain_px`. `Log` in the demo controls prints how each stroke was
+read — zone, tap or flick, distance, duration, speed — which is the panel to check when the
+wrong character appears.
+
+## 10. Suggestions, without autocorrect
+
+Added at the user's request; it is a deliberate departure from §1.5's "Zero-Prediction
+Dependency", and the line is drawn so the determinism claim still holds where it matters:
+
+- **Nothing is ever substituted.** A suggestion becomes text only when it is tapped. Space,
+  enter and punctuation never accept one, so what you typed is what you get.
+- **No guessing at intent.** These are prefix completions of the letters actually committed,
+  ranked by word frequency. A typo yields *no* suggestion rather than a confident wrong
+  word — `iii` offers nothing.
+- **Nothing leaves the device.** The 5,000-word frequency list is bundled; the Android build
+  holds no `INTERNET` permission at all.
+
+Accepted words are remembered and ranked up, but frequency still dominates: three
+acceptances of "thermodynamics" will not displace "that" under the prefix `th`.
+
+The keyboard cannot read the field it types into — an `InputConnection` round trip from the
+WebView bridge would have to block the UI thread — so the prefix is accumulated from what
+the engine commits, and reset by any non-letter or a change of field.
+
+## 11. Legibility: the arcs are already as big as they can get
+
+Hints were a fixed 9px and dim, which is unreadable on a phone. Both type sizes now derive
+from the arc band, so proportions hold at any surface size, with a user scale slider on top.
+
+Scaling type alone runs out quickly, though: a zone is roughly 43×70px, and the arcs cannot
+grow to make room — they are already capped so the two of them do not overlap in the middle
+of the screen. A legible primary glyph and four legible hints do not both fit.
+
+So the answer is decluttering rather than shrinking. `Hints: Active only` shows the four
+options for the zone under the thumb, at full size, with the primary letter dimmed away —
+which is also the right mode once the eight primaries are learned.
+
+## 12. Held backspace
+
+Flick up on H and keep holding: it deletes once immediately, then repeats on an interval
+that accelerates from 62ms to a 26ms floor.
+
+Repeat is the one gesture resolved *before* touch-up, which is what makes it possible at
+all, so it is fenced in: only commands named in `repeatable_commands` repeat, and only when
+the flick direction is **radial** at that zone. Radial means the stroke cannot also be a
+sweep along the arc, so firing early can never steal a gesture from the chord classifier.
+H's leftward flick is also backspace but points straight along the arc into S, so it stays a
+release-time gesture and does not repeat.
 
 ## Android system keyboard
 

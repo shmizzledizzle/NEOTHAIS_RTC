@@ -23,7 +23,9 @@ const DEFAULT_SETTINGS = {
   innerRadiusFrac: 0.18,
   outerRadiusFrac: 0.38,
   radiusMode: 'fraction',
-  flickThresholdPx: 24,
+  flickThresholdPx: 30,
+  flickCertainPx: 55,
+  flickMinVelocity: 0.22,
   tapTimeoutMs: 150,
   chordTimeoutMs: 280,
   longPressMs: 350,
@@ -37,6 +39,11 @@ const DEFAULT_SETTINGS = {
   dragSlopOuterFrac: 1.9,
   sequentialSlideFallback: false,
   doubleTapShift: false,
+  repeatDelayMs: 340,
+  repeatIntervalMs: 62,
+  repeatMinIntervalMs: 26,
+  repeatableCommands: ['BACKSPACE'],
+  uiScale: 1,
 };
 
 const SETTING_KEYS = {
@@ -48,6 +55,8 @@ const SETTING_KEYS = {
   outer_radius_frac: 'outerRadiusFrac',
   radius_mode: 'radiusMode',
   flick_threshold_px: 'flickThresholdPx',
+  flick_certain_px: 'flickCertainPx',
+  flick_min_velocity: 'flickMinVelocity',
   tap_timeout_ms: 'tapTimeoutMs',
   chord_timeout_ms: 'chordTimeoutMs',
   long_press_ms: 'longPressMs',
@@ -61,6 +70,11 @@ const SETTING_KEYS = {
   drag_slop_outer_frac: 'dragSlopOuterFrac',
   sequential_slide_fallback: 'sequentialSlideFallback',
   double_tap_shift: 'doubleTapShift',
+  repeat_delay_ms: 'repeatDelayMs',
+  repeat_interval_ms: 'repeatIntervalMs',
+  repeat_min_interval_ms: 'repeatMinIntervalMs',
+  repeatable_commands: 'repeatableCommands',
+  ui_scale: 'uiScale',
 };
 
 export class LayoutError extends Error {

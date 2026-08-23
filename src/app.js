@@ -14,6 +14,9 @@ import { Renderer, tokenLabel } from './renderer.js';
 import { Editor } from './editor.js';
 import { Haptics } from './haptics.js';
 import { resolveZone, screenFlickDirection } from './geometry.js';
+import { loadPredictor, WordTracker } from './predict.js';
+
+const PREFS_KEY = 'neothais.prefs.v1';
 
 /**
  * Where committed text goes.
@@ -28,6 +31,10 @@ function createSink(editor, bridge) {
       ime: false,
       commit: (text) => editor.insert(text),
       command: (name) => editor.command(name),
+      replaceWord: (prefixLength, text) => {
+        for (let i = 0; i < prefixLength; i += 1) editor.backspace();
+        editor.insert(text);
+      },
     };
   }
   return {
@@ -39,6 +46,7 @@ function createSink(editor, bridge) {
       else if (name === 'BACKSPACE') bridge.deleteBackward();
       else if (name === 'ENTER') bridge.sendEnter();
     },
+    replaceWord: (prefixLength, text) => bridge.replaceWord(prefixLength, text),
   };
 }
 
@@ -59,6 +67,29 @@ class App {
     this.layout = null;
     this.pointerId = null;
     this.pollHandle = null;
+
+    this.predictor = null;
+    this.word = new WordTracker();
+    this.suggestions = [];
+    this.log = [];
+    this.prefs = { scale: 1, suggest: true, log: false, hints: 'all', ...readPrefs() };
+    this.renderer.setScale(this.prefs.scale);
+    this.renderer.setHintMode(this.prefs.hints);
+  }
+
+  async loadPredictor() {
+    try {
+      this.predictor = await loadPredictor('./data/words-en.json');
+      this.predictor.importLearned(this.prefs.learned);
+    } catch (err) {
+      console.warn('[NEOTHAIS] suggestions unavailable:', err.message);
+    }
+  }
+
+  savePrefs(patch) {
+    Object.assign(this.prefs, patch);
+    if (this.predictor) this.prefs.learned = this.predictor.exportLearned();
+    writePrefs(this.prefs);
   }
 
   async load(file) {
@@ -103,6 +134,52 @@ class App {
     document.documentElement.style.setProperty('--rtc-arc-height', `${field}px`);
   }
 
+  /** Recompute the suggestion strip from the word being typed. */
+  refreshSuggestions() {
+    const enabled = this.prefs.suggest && this.predictor;
+    this.suggestions = enabled ? this.predictor.suggest(this.word.word) : [];
+    this.#renderSuggestions();
+  }
+
+  #renderSuggestions() {
+    const host = this.dom.suggestions;
+    if (!host) return;
+    host.innerHTML = '';
+    host.dataset.empty = this.suggestions.length ? 'false' : 'true';
+    for (const word of this.suggestions) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'suggestion';
+      chip.textContent = word;
+      // Commit on pointerdown, not click: the thumb is already moving to the next key and
+      // a 300ms click delay makes the strip feel broken.
+      chip.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this.acceptSuggestion(word);
+      });
+      host.append(chip);
+    }
+  }
+
+  /**
+   * Replace the typed prefix with a suggestion. This is the *only* path by which a
+   * suggestion becomes text — nothing else in the keyboard substitutes what you typed.
+   */
+  acceptSuggestion(word) {
+    const prefix = this.word.word;
+    if (!prefix || !word) return;
+    this.sink.replaceWord(prefix.length, `${word} `);
+    if (this.predictor) this.predictor.learn(word);
+    this.savePrefs({});
+    this.word.reset();
+    this.editor.stats.gestures += 1;
+    this.editor.stats.accepted = (this.editor.stats.accepted ?? 0) + 1;
+    this.editor.stats.chars += word.length + 1 - prefix.length;
+    this.editor.render();
+    this.haptics.fire('chord');
+    this.refreshSuggestions();
+  }
+
   /**
    * Called by the Android host when focus moves to a different text field. A shift armed
    * in one field should not leak into the next, and any open symbol wheel is stale.
@@ -113,6 +190,8 @@ class App {
     this.engine.shiftNext = false;
     this.engine.capsLock = false;
     this.handle([{ type: 'modifier', shiftNext: false, capsLock: false }]);
+    this.word.reset();
+    this.refreshSuggestions();
   }
 
   // ---------------------------------------------------------------- pointer plumbing
@@ -187,26 +266,46 @@ class App {
   }
 
   /**
-   * The long-press overlay (§4.3) is the one gesture that fires without any further
-   * input, so it needs a clock. One timer at the threshold is enough: the engine's
-   * `poll` re-checks that the thumb never moved, and if it has, this is a no-op. A
-   * per-frame loop would burn a rAF callback for the length of every single keystroke.
+   * Two gestures fire without further input and so need a clock: the long-press overlay
+   * (§4.3) and held auto-repeat. A modest interval covers both — repeat accelerates to a
+   * 26ms floor, so polling has to be finer than that.
    */
   #startPolling() {
     this.#stopPolling();
-    this.pollHandle = setTimeout(() => {
-      this.pollHandle = null;
-      if (this.pointerId === null) return;
+    this.pollHandle = setInterval(() => {
+      if (this.pointerId === null) {
+        this.#stopPolling();
+        return;
+      }
       this.handle(this.engine.poll(performance.now()));
-    }, this.layout.settings.longPressMs);
+    }, 16);
   }
 
   #stopPolling() {
-    if (this.pollHandle !== null) clearTimeout(this.pollHandle);
+    if (this.pollHandle !== null) clearInterval(this.pollHandle);
     this.pollHandle = null;
   }
 
   // ---------------------------------------------------------------- event handling
+
+  /**
+   * Record how a gesture was recognised, so a misfire can be seen rather than guessed at.
+   * This is the panel to read when the keyboard types the wrong thing: it shows whether a
+   * stroke was taken as a tap or a flick, and how far and fast it travelled.
+   */
+  #note(via, produced) {
+    if (!via) return;
+    const parts = [via.zone, via.kind];
+    if (via.dir) parts.push(via.dir);
+    if (via.dist !== undefined) parts.push(`${via.dist}px`);
+    if (via.ms !== undefined) parts.push(`${via.ms}ms`);
+    if (via.dist !== undefined && via.ms > 0) parts.push(`${(via.dist / via.ms).toFixed(2)}px/ms`);
+    this.log.unshift(`${parts.join(' · ')} → ${produced === ' ' ? '␣' : produced}`);
+    this.log.length = Math.min(this.log.length, 14);
+    if (this.dom.log && this.prefs.log) {
+      this.dom.log.textContent = this.log.join('\n');
+    }
+  }
 
   /**
    * Apply one batch of engine events.
@@ -220,12 +319,19 @@ class App {
           this.editor.stats.gestures += 1;
           if (e.source === 'chord' || e.source === 'slide') this.editor.stats.chords += 1;
           this.sink.commit(e.text);
+          this.word.push(e.text);
+          this.refreshSuggestions();
+          this.#note(e.via, e.text);
           this.renderer.pulse(sourceZone ?? this.engine.touch?.zone?.id, e.source === 'chord' ? 'chord' : 'commit');
           break;
 
         case 'command':
           this.editor.stats.gestures += 1;
           this.sink.command(e.name);
+          if (e.name === 'BACKSPACE') this.word.backspace();
+          else this.word.reset();
+          this.refreshSuggestions();
+          this.#note(e.via, e.name);
           this.renderer.pulse(sourceZone, 'commit');
           break;
 
@@ -301,6 +407,8 @@ async function main() {
     modifier: document.getElementById('modifier'),
     layoutSelect: document.getElementById('layout-select'),
     cheatSheet: document.getElementById('cheat-sheet'),
+    suggestions: document.getElementById('suggestions'),
+    log: document.getElementById('gesture-log'),
     imeBar: document.getElementById('ime-bar'),
     imeMod: document.getElementById('ime-mod'),
     imeSwitch: document.getElementById('ime-switch'),
@@ -338,6 +446,8 @@ async function main() {
   };
 
   await activate(LAYOUTS[0].file);
+  await app.loadPredictor();
+  app.refreshSuggestions();
 
   dom.layoutSelect.addEventListener('change', () => activate(dom.layoutSelect.value));
 
@@ -350,8 +460,11 @@ async function main() {
   kb.addEventListener('contextmenu', (e) => e.preventDefault());
 
   document.getElementById('clear').addEventListener('click', () => app.editor.clear());
-  document.getElementById('toggle-hints').addEventListener('change', (e) => {
-    app.renderer.setHintsVisible(e.target.checked);
+  const hintMode = document.getElementById('hint-mode');
+  hintMode.value = app.prefs.hints;
+  hintMode.addEventListener('change', (e) => {
+    app.savePrefs({ hints: e.target.value });
+    app.renderer.setHintMode(e.target.value);
   });
   document.getElementById('toggle-frost').addEventListener('change', (e) => {
     app.renderer.setFrostEnabled(e.target.checked);
@@ -359,6 +472,37 @@ async function main() {
   document.getElementById('toggle-haptics').addEventListener('change', (e) => {
     app.haptics.enabled = e.target.checked;
   });
+
+  const suggestToggle = document.getElementById('toggle-suggest');
+  suggestToggle.checked = app.prefs.suggest;
+  suggestToggle.addEventListener('change', (e) => {
+    app.savePrefs({ suggest: e.target.checked });
+    app.refreshSuggestions();
+  });
+
+  const logToggle = document.getElementById('toggle-log');
+  logToggle.checked = app.prefs.log;
+  const applyLog = () => {
+    document.body.classList.toggle('show-log', app.prefs.log);
+    if (app.prefs.log) dom.log.textContent = app.log.join('\n');
+  };
+  logToggle.addEventListener('change', (e) => {
+    app.savePrefs({ log: e.target.checked });
+    applyLog();
+  });
+  applyLog();
+
+  const scaleInput = document.getElementById('scale');
+  scaleInput.value = String(app.prefs.scale);
+  const applyScale = (value) => {
+    const scale = Number(value);
+    app.savePrefs({ scale });
+    app.renderer.setScale(scale);
+    app.resize();
+    document.getElementById('scale-value').textContent = `${Math.round(scale * 100)}%`;
+  };
+  scaleInput.addEventListener('input', (e) => applyScale(e.target.value));
+  applyScale(app.prefs.scale);
 
   const ro = new ResizeObserver(() => app.resize());
   ro.observe(kb);
@@ -371,3 +515,20 @@ async function main() {
 main().catch((err) => {
   console.error('[NEOTHAIS] fatal', err);
 });
+
+/** Preferences persist locally; the keyboard has nowhere else to put them. */
+function readPrefs() {
+  try {
+    return JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}');
+  } catch {
+    return {};
+  }
+}
+
+function writePrefs(prefs) {
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    /* private browsing, or a WebView with storage disabled — preferences just won't stick */
+  }
+}

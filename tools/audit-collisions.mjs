@@ -17,26 +17,14 @@
 
 import { readFileSync } from 'node:fs';
 import { parseLayout, auditCoverage, FLICK_DIRECTIONS } from '../src/layout.js';
-
-const DEG = Math.PI / 180;
-
-/** Screen-space unit vectors for each cardinal flick. */
-const SCREEN = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+import { screenFlickAlignment } from '../src/geometry.js';
 
 /**
- * How tangential is flick `dir` at a zone whose mid-angle is `theta`?
- * @returns {{tangential:number, radial:number, toward:1|-1}} `toward` is the direction
- *   along the arc (+1 = increasing sweep angle) that this flick pushes.
+ * How tangential is flick `dir` at a zone whose mid-angle is `theta`? The engine uses the
+ * same measure to decide which flicks are safe to resolve before touch-up, so it lives in
+ * geometry.js and is re-exported here for the tests that drive the audit.
  */
-export function alignment(theta, dir) {
-  // Screen position is origin + r*(cos t, -sin t), so d/dt gives the tangent.
-  const tangent = [-Math.sin(theta * DEG), -Math.cos(theta * DEG)];
-  const radial = [Math.cos(theta * DEG), -Math.sin(theta * DEG)];
-  const d = SCREEN[dir];
-  const dotT = d[0] * tangent[0] + d[1] * tangent[1];
-  const dotR = d[0] * radial[0] + d[1] * radial[1];
-  return { tangential: Math.abs(dotT), radial: Math.abs(dotR), toward: dotT >= 0 ? 1 : -1 };
-}
+export const alignment = screenFlickAlignment;
 
 export function auditCollisions(layout, threshold = 0.7) {
   const coverage = auditCoverage(layout);

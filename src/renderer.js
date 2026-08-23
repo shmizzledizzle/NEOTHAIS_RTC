@@ -41,6 +41,10 @@ function svg(tag, attrs = {}) {
   return el;
 }
 
+function clamp(value, lo, hi) {
+  return Math.min(hi, Math.max(lo, value));
+}
+
 export function tokenLabel(token) {
   return TOKEN_GLYPHS[token] ?? token;
 }
@@ -59,6 +63,8 @@ export class Renderer {
     this.wheel = null;
     this.wheelPreview = null;
     this.frameHandle = null;
+    this.scale = 1;
+    this.hintMode = 'all';
 
     root.classList.add('rtc-root');
     root.innerHTML = '';
@@ -102,9 +108,33 @@ export class Renderer {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     this.svg.setAttribute('viewBox', `0 0 ${this.viewport.w} ${this.viewport.h}`);
+    this.#applyTypeScale();
     this.#buildFrost();
     this.#buildVector();
     return this.arcs;
+  }
+
+  /**
+   * Size the lettering from the arc band rather than fixing it in px.
+   *
+   * Fixed 9px hints are legible on a desktop screenshot and not on a phone, where the band
+   * is twice as thick and the pixels are half the size. Tying both sizes to the band keeps
+   * the proportions right at any surface size, and `scale` is the user's own multiplier on
+   * top.
+   */
+  #applyTypeScale() {
+    const band = this.arcs.length ? this.arcs[0].band : 60;
+    const glyph = clamp(band * 0.34, 16, 38) * this.scale;
+    const hint = clamp(band * 0.22, 11, 24) * this.scale;
+    this.root.style.setProperty('--rtc-glyph-size', `${glyph.toFixed(1)}px`);
+    this.root.style.setProperty('--rtc-hint-size', `${hint.toFixed(1)}px`);
+    this.root.style.setProperty('--rtc-wheel-size', `${clamp(band * 0.26, 12, 26).toFixed(1)}px`);
+  }
+
+  /** User-facing zoom on the lettering. */
+  setScale(scale) {
+    this.scale = clamp(scale, 0.7, 2);
+    if (this.layout) this.resize();
   }
 
   #buildFrost() {
@@ -166,7 +196,9 @@ export class Renderer {
         labels.append(glyph);
 
         const hints = new Map();
-        const spread = Math.min(arc.band * 0.34, 27);
+        // Push the hints out in step with their type size, or scaling up just piles them
+        // on top of the primary glyph.
+        const spread = Math.min(arc.band * 0.38, 36) * this.scale;
         for (const [dir, vec] of Object.entries(HINT_OFFSET)) {
           const mapping = zone.flicks[dir];
           if (!mapping) continue;
@@ -346,8 +378,21 @@ export class Renderer {
     this.wheelLayer.innerHTML = '';
   }
 
-  setHintsVisible(visible) {
-    this.root.classList.toggle('rtc-no-hints', !visible);
+  /**
+   * How much of the flick map to show.
+   *
+   * A zone is only about 43x70 px, and a legible primary glyph plus four legible hints
+   * simply do not both fit — the arcs are already at their geometric maximum width, capped
+   * so the two of them cannot overlap. So rather than shrink everything to fit, `active`
+   * shows the four hints only for the zone under the thumb, at full size, with the primary
+   * letter dimmed out of the way. That is the mode to use once the primaries are learned.
+   *
+   * @param {'all'|'active'|'off'} mode
+   */
+  setHintMode(mode) {
+    this.hintMode = mode;
+    this.root.classList.toggle('rtc-hints-off', mode === 'off');
+    this.root.classList.toggle('rtc-hints-active', mode === 'active');
   }
 
   setFrostEnabled(enabled) {

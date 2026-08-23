@@ -197,7 +197,15 @@ test('a sweep with no matching chord degrades to its net-direction flick', () =>
   // Falling through matters: on the right arc "flick left" and "sweep to the next zone"
   // are the same motion, so a strict reject would make BACKSPACE unreachable.
   const { p, arcs } = processor();
-  assert.equal(committed(chord(p, arcs, 'L2', 'L1')), 'p', 'L2 flick-down');
+  assert.equal(committed(chord(p, arcs, 'L2', 'L1', { ms: 90 })), 'p', 'L2 flick-down');
+});
+
+test('a slow unmatched sweep is a tap, not a flick', () => {
+  // The same stroke drawn slowly is a thumb rolling on a key, and typing the key it
+  // started on is the least surprising reading. This is the rule that stops ordinary
+  // taps from being mistaken for flicks on a real touchscreen.
+  const { p, arcs } = processor();
+  assert.equal(committed(chord(p, arcs, 'L2', 'L1', { ms: 400 })), 'o');
 });
 
 test('a chord and its neighbouring flick both stay reachable', () => {
@@ -417,4 +425,156 @@ test('typing a full word end to end', () => {
   // "in" = L4>L3 chord
   out += committed(chord(p, arcs, 'L4', 'L3'));
   assert.equal(out, 'the in');
+});
+
+// ------------------------------------------------------------------ rolling thumb vs flick
+
+test('a slow short drift off a zone is a tap, not a flick', () => {
+  // The failure this rule exists to stop: on a phone a plain tap pivots the thumb 25-35px,
+  // which clears the spec's 24px threshold, so distance alone turns taps into flicks.
+  const { p, arcs } = processor();
+  const pt = pointIn(arcs, 'R1');
+  const slow = drag(pt, { x: pt.x, y: pt.y - 40 }, { ms: 400, steps: 10 });
+  assert.equal(committed(stroke(p, slow)), 'h', 'expected the tap, not BACKSPACE');
+});
+
+test('the same displacement done quickly is a flick', () => {
+  const { p, arcs } = processor();
+  const pt = pointIn(arcs, 'R1');
+  const quick = drag(pt, { x: pt.x, y: pt.y - 40 }, { ms: 90, steps: 6 });
+  assert.deepEqual(commands(stroke(p, quick)), ['BACKSPACE']);
+});
+
+test('a decisively long drag is a flick however slowly it is drawn', () => {
+  // Past flick_certain_px there is no other plausible reading, so speed stops mattering.
+  const { p, arcs } = processor();
+  const pt = pointIn(arcs, 'L4');
+  const far = drag(pt, { x: pt.x, y: pt.y + 70 }, { ms: 700, steps: 14 });
+  assert.equal(committed(stroke(p, far)), 'k');
+});
+
+test('the velocity gate can be turned off', () => {
+  const { p, arcs } = processor();
+  p.s.flickMinVelocity = 0;
+  const pt = pointIn(arcs, 'R1');
+  const slow = drag(pt, { x: pt.x, y: pt.y - 40 }, { ms: 400, steps: 10 });
+  assert.deepEqual(commands(stroke(p, slow)), ['BACKSPACE']);
+});
+
+test('gestures report how they were recognised', () => {
+  const { p, arcs } = processor();
+  const tapped = tap(p, arcs, 'R3').find((e) => e.type === 'commit');
+  assert.equal(tapped.via.kind, 'tap');
+  assert.equal(tapped.via.zone, 'R3');
+
+  p.reset();
+  p.setArcs(arcs);
+  const flicked = flick(p, arcs, 'R2', 'down').find((e) => e.type === 'commit');
+  assert.equal(flicked.via.kind, 'flick');
+  assert.equal(flicked.via.dir, 'down');
+
+  p.reset();
+  p.setArcs(arcs);
+  const chorded = chord(p, arcs, 'R3', 'R1').find((e) => e.type === 'commit');
+  assert.equal(chorded.via.kind, 'chord');
+  assert.equal(chorded.via.zone, 'R3>R2>R1');
+});
+
+// ------------------------------------------------------------------ held backspace
+
+/** Flick out of a zone and keep holding, polling the clock as the host would. */
+function flickAndHold(p, arcs, zoneId, dir, { holdMs = 1200, step = 20, dist = 40 } = {}) {
+  const pt = pointIn(arcs, zoneId);
+  const vec = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[dir];
+  const to = { x: pt.x + vec[0] * dist, y: pt.y + vec[1] * dist };
+  const events = [];
+  events.push(...p.onTouchDown(pt.x, pt.y, 0));
+  for (const [x, y, t] of drag(pt, to, { ms: 80, steps: 4 }).slice(1)) {
+    events.push(...p.onTouchMove(x, y, t));
+    events.push(...p.poll(t));
+  }
+  for (let t = 80; t <= holdMs; t += step) events.push(...p.poll(t));
+  events.push(...p.onTouchUp(to.x, to.y, holdMs));
+  return events;
+}
+
+test('flicking up on H and holding keeps deleting', () => {
+  const { p, arcs } = processor();
+  const events = flickAndHold(p, arcs, 'R1', 'up');
+  const deletes = commands(events).filter((n) => n === 'BACKSPACE');
+  assert.ok(deletes.length > 5, `expected repeats, got ${deletes.length}`);
+  assert.ok(events.some((e) => e.type === 'repeat' && e.phase === 'start'));
+  assert.ok(events.some((e) => e.type === 'repeat' && e.phase === 'stop'));
+});
+
+test('the first delete fires immediately, not after the repeat delay', () => {
+  const { p, arcs } = processor();
+  const pt = pointIn(arcs, 'R1');
+  p.onTouchDown(pt.x, pt.y, 0);
+  const events = [];
+  for (const [x, y, t] of drag(pt, { x: pt.x, y: pt.y - 40 }, { ms: 80, steps: 4 }).slice(1)) {
+    events.push(...p.onTouchMove(x, y, t));
+    events.push(...p.poll(t));
+  }
+  assert.deepEqual(commands(events), ['BACKSPACE'], 'one delete by the end of the flick');
+});
+
+test('a quick flick without holding deletes exactly once', () => {
+  const { p, arcs } = processor();
+  const pt = pointIn(arcs, 'R1');
+  const events = [];
+  events.push(...p.onTouchDown(pt.x, pt.y, 0));
+  for (const [x, y, t] of drag(pt, { x: pt.x, y: pt.y - 40 }, { ms: 80, steps: 4 }).slice(1)) {
+    events.push(...p.onTouchMove(x, y, t));
+    events.push(...p.poll(t));
+  }
+  events.push(...p.onTouchUp(pt.x, pt.y - 40, 90));
+  assert.deepEqual(commands(events), ['BACKSPACE']);
+});
+
+test('repeat accelerates rather than firing at a fixed rate', () => {
+  const { p, arcs } = processor();
+  const pt = pointIn(arcs, 'R1');
+  p.onTouchDown(pt.x, pt.y, 0);
+  for (const [x, y, t] of drag(pt, { x: pt.x, y: pt.y - 40 }, { ms: 80, steps: 4 }).slice(1)) {
+    p.onTouchMove(x, y, t);
+    p.poll(t);
+  }
+  const fires = [];
+  for (let t = 80; t <= 2000; t += 2) {
+    if (commands(p.poll(t)).length) fires.push(t);
+  }
+  const gaps = fires.slice(1).map((t, i) => t - fires[i]);
+  assert.ok(gaps.length > 8, `expected many repeats, got ${gaps.length}`);
+  assert.ok(gaps[gaps.length - 1] < gaps[0], `expected acceleration, gaps ${gaps[0]} -> ${gaps[gaps.length - 1]}`);
+  assert.ok(Math.min(...gaps) >= 26 - 2, 'must not exceed repeat_min_interval_ms');
+});
+
+test('letters never auto-repeat, only listed commands do', () => {
+  const { p, arcs } = processor();
+  const events = flickAndHold(p, arcs, 'R2', 'down'); // "d"
+  assert.equal(committed(events).length, 1, `"d" repeated: ${JSON.stringify(committed(events))}`);
+  assert.ok(!events.some((e) => e.type === 'repeat'));
+});
+
+test('repeat never arms on a flick that could be a chord sweep', () => {
+  // R1 flick-left is BACKSPACE but points straight along the arc into R2, so resolving it
+  // early would race the chord classifier. It stays a release-time gesture.
+  const { p, arcs } = processor();
+  const events = flickAndHold(p, arcs, 'R1', 'left');
+  assert.ok(!events.some((e) => e.type === 'repeat'), 'must not arm on a tangential flick');
+});
+
+test('sliding back toward the start pauses the repeat', () => {
+  const { p, arcs } = processor();
+  const pt = pointIn(arcs, 'R1');
+  p.onTouchDown(pt.x, pt.y, 0);
+  for (const [x, y, t] of drag(pt, { x: pt.x, y: pt.y - 40 }, { ms: 80, steps: 4 }).slice(1)) {
+    p.onTouchMove(x, y, t);
+    p.poll(t);
+  }
+  p.onTouchMove(pt.x, pt.y - 2, 100); // thumb comes home
+  const after = [];
+  for (let t = 120; t <= 1600; t += 20) after.push(...p.poll(t));
+  assert.deepEqual(commands(after), [], 'no deletes while parked at the origin');
 });

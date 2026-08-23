@@ -40,6 +40,14 @@
 
         <!-- The keyboard is a full-surface layer: the spec anchors its thumb origins to
              screen dimensions (§2.1), not to a keyboard-sized box. -->
+        <!-- Suggestions sit directly above the arcs, within thumb reach, in both the
+             browser demo and the system keyboard. Tapping one is the only way a
+             suggestion ever becomes text. -->
+        <div id="suggestions" class="suggestions" data-empty="true" role="listbox"
+             aria-label="Word suggestions"></div>
+
+        <pre id="gesture-log" class="gesture-log" aria-live="off"></pre>
+
         <div id="keyboard" class="keyboard"></div>
 
         <!-- Shown only when running as an Android system keyboard, where the demo
@@ -56,9 +64,13 @@
             <span>Layout</span>
             <select id="layout-select"></select>
           </label>
-          <label class="control toggle">
-            <input id="toggle-hints" type="checkbox" checked />
+          <label class="control">
             <span>Hints</span>
+            <select id="hint-mode">
+              <option value="all">All</option>
+              <option value="active">Active only</option>
+              <option value="off">Off</option>
+            </select>
           </label>
           <label class="control toggle">
             <input id="toggle-frost" type="checkbox" checked />
@@ -67,6 +79,19 @@
           <label class="control toggle">
             <input id="toggle-haptics" type="checkbox" checked />
             <span>Haptics</span>
+          </label>
+          <label class="control toggle">
+            <input id="toggle-suggest" type="checkbox" checked />
+            <span>Suggest</span>
+          </label>
+          <label class="control toggle">
+            <input id="toggle-log" type="checkbox" />
+            <span>Log</span>
+          </label>
+          <label class="control">
+            <span>Size</span>
+            <input id="scale" type="range" min="0.7" max="1.8" step="0.05" value="1" />
+            <span id="scale-value">100%</span>
           </label>
           <button id="clear" type="button" class="control button">Clear</button>
         </div>
