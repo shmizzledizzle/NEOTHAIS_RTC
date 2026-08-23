@@ -1,23 +1,31 @@
 package com.hadalpoint.neothais;
 
 import android.content.Context;
+import android.graphics.Color;
 import android.inputmethodservice.InputMethodService;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.util.Log;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
+import android.webkit.ConsoleMessage;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.widget.FrameLayout;
+import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.webkit.WebResourceErrorCompat;
 import androidx.webkit.WebViewAssetLoader;
 import androidx.webkit.WebViewClientCompat;
 
@@ -30,7 +38,7 @@ import androidx.webkit.WebViewClientCompat;
  * assets. This class is the platform shim the README's §7.4 anticipated: it owns the view,
  * and it turns engine output into {@link InputConnection} calls.
  *
- * Two details matter for correctness:
+ * Four details matter for correctness:
  *
  *  - Assets are served over {@code https://appassets.androidplatform.net} via
  *    {@link WebViewAssetLoader}, not from {@code file://}. ES module imports are subject to
@@ -39,8 +47,18 @@ import androidx.webkit.WebViewClientCompat;
  *  - {@code @JavascriptInterface} methods are invoked on a WebView worker thread, while
  *    {@code InputConnection} must be touched on the main thread. Every bridge method
  *    therefore hops through {@link #main}.
+ *  - {@link #onEvaluateInputViewShown} is forced true. The default suppresses the input view
+ *    whenever the system believes a hard keyboard is attached, which it may while the phone
+ *    is plugged into a development machine — the keyboard then simply never appears.
+ *  - A keyboard that fails silently is undebuggable, and some devices withhold the main
+ *    logcat buffer, so the view reports its own faults. A status overlay sits above the
+ *    WebView until the page calls {@link Bridge#ready}, and any load error, HTTP error or
+ *    JavaScript console error replaces its text. A blank keyboard is a bug report nobody
+ *    can read; this one says what broke.
  */
 public class NeothaisInputMethodService extends InputMethodService {
+
+    private static final String TAG = "NeothaisIME";
 
     /** Synthetic origin the asset loader answers on. */
     private static final String ASSET_ORIGIN = "https://appassets.androidplatform.net";
@@ -55,6 +73,8 @@ public class NeothaisInputMethodService extends InputMethodService {
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private WebView webView;
+    private TextView status;
+    private boolean pageReady;
 
     @Override
     public View onCreateInputView() {
@@ -62,16 +82,25 @@ public class NeothaisInputMethodService extends InputMethodService {
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
                 .build();
 
+        int height = Math.round(KEYBOARD_HEIGHT_DP * getResources().getDisplayMetrics().density);
+
+        FrameLayout container = new FrameLayout(this);
+        container.setLayoutParams(new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, height));
+        container.setBackgroundColor(0xFF05070C);
+
         webView = new WebView(this);
 
         // An IME whose own view takes focus would ask the system for a keyboard, which is
         // this keyboard. Nothing in the page is focusable, but make it explicit.
         webView.setFocusable(false);
         webView.setFocusableInTouchMode(false);
-        webView.setBackgroundColor(0xFF05070C);
+        webView.setBackgroundColor(Color.TRANSPARENT);
 
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
+        // The page keeps its preferences (letter size, hint mode, learned words) here.
+        settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setMediaPlaybackRequiresUserGesture(false);
@@ -88,25 +117,81 @@ public class NeothaisInputMethodService extends InputMethodService {
                     @NonNull WebView view, @NonNull WebResourceRequest request) {
                 // The bridge is exposed to whatever this WebView has loaded, so confine it
                 // to our own bundled assets and let nothing else navigate here.
-                String url = request.getUrl().toString();
-                return !url.startsWith(ASSET_ORIGIN);
+                return !request.getUrl().toString().startsWith(ASSET_ORIGIN);
+            }
+
+            @Override
+            public void onReceivedError(
+                    @NonNull WebView view,
+                    @NonNull WebResourceRequest request,
+                    @NonNull WebResourceErrorCompat error) {
+                // A sub-resource failure matters as much as the main document: one missing
+                // module leaves the keyboard blank.
+                fail("load failed\n" + request.getUrl().getLastPathSegment()
+                        + "\n" + error.getDescription());
+            }
+
+            @Override
+            public void onReceivedHttpError(
+                    @NonNull WebView view,
+                    @NonNull WebResourceRequest request,
+                    @NonNull WebResourceResponse response) {
+                fail("HTTP " + response.getStatusCode() + "\n"
+                        + request.getUrl().getLastPathSegment());
+            }
+        });
+
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(ConsoleMessage message) {
+                String line = message.message() + "  (" + message.sourceId() + ":"
+                        + message.lineNumber() + ")";
+                if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                    Log.e(TAG, line);
+                    fail("script error\n" + message.message());
+                } else {
+                    Log.d(TAG, line);
+                }
+                return true;
             }
         });
 
         webView.addJavascriptInterface(new Bridge(), "NeothaisBridge");
         webView.loadUrl(ENTRY_URL);
+        container.addView(webView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        int height = Math.round(KEYBOARD_HEIGHT_DP * getResources().getDisplayMetrics().density);
-        webView.setLayoutParams(new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, height));
-        return webView;
+        // Added last so it paints over the WebView, and hidden once the page reports in.
+        status = new TextView(this);
+        status.setText("NEOTHAIS RTC\nstarting…");
+        status.setTextColor(0xFF7DE9FF);
+        status.setTextSize(13f);
+        status.setGravity(Gravity.CENTER);
+        status.setLineSpacing(0f, 1.3f);
+        int pad = Math.round(16 * getResources().getDisplayMetrics().density);
+        status.setPadding(pad, pad, pad, pad);
+        container.addView(status, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        return container;
+    }
+
+    /** Surface a fault on the keyboard itself, since the log may not be readable. */
+    private void fail(final String message) {
+        Log.e(TAG, message.replace('\n', ' '));
+        main.post(() -> {
+            if (status == null) return;
+            status.setVisibility(View.VISIBLE);
+            status.setTextColor(0xFFFF8F8F);
+            status.setText("NEOTHAIS RTC\n" + message);
+        });
     }
 
     @Override
     public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
         // A pending shift belongs to the field it was armed in, not to the next one.
-        if (webView != null) {
+        if (webView != null && pageReady) {
             webView.evaluateJavascript("window.__rtc && window.__rtc.resetForNewField()", null);
         }
         // There is no supported way for the setup screen to read which IME is selected, so
@@ -123,12 +208,23 @@ public class NeothaisInputMethodService extends InputMethodService {
         return false;
     }
 
+    /**
+     * Always show the arcs when a field is focused. The default returns false whenever the
+     * system thinks a hard keyboard is present, which can be the case with the phone tethered
+     * to a computer, and the symptom is a keyboard that never renders at all.
+     */
+    @Override
+    public boolean onEvaluateInputViewShown() {
+        return true;
+    }
+
     @Override
     public void onDestroy() {
         if (webView != null) {
             webView.destroy();
             webView = null;
         }
+        status = null;
         super.onDestroy();
     }
 
@@ -145,6 +241,21 @@ public class NeothaisInputMethodService extends InputMethodService {
      * {@code engine.js} emits: committed text, and the SPACE / BACKSPACE / ENTER commands.
      */
     private final class Bridge {
+
+        /** The page has booted and drawn; take the status overlay away. */
+        @JavascriptInterface
+        public void ready() {
+            main.post(() -> {
+                pageReady = true;
+                if (status != null) status.setVisibility(View.GONE);
+            });
+        }
+
+        /** The page failed to boot; say so on the keyboard rather than showing nothing. */
+        @JavascriptInterface
+        public void reportError(String message) {
+            fail(message == null ? "unknown script failure" : message);
+        }
 
         @JavascriptInterface
         public void commitText(final String text) {

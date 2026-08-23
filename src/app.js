@@ -510,10 +510,30 @@ async function main() {
 
   // Expose for console poking and for the browser smoke test.
   window.__rtc = app;
+
+  // Tell the Android host we booted, which takes down its status overlay. Without this a
+  // failed boot shows an empty keyboard and no clue why.
+  if (app.bridge?.ready) app.bridge.ready();
 }
 
 main().catch((err) => {
   console.error('[NEOTHAIS] fatal', err);
+  // Surface it on the keyboard itself; the log is not readable on every device.
+  try {
+    window.NeothaisBridge?.reportError?.(String(err && err.message ? err.message : err));
+  } catch {
+    /* no host to tell */
+  }
+});
+
+// Anything thrown outside the boot promise — a module that failed to evaluate, a late
+// listener — should also reach the keyboard's status line rather than vanish.
+window.addEventListener('error', (e) => {
+  try {
+    window.NeothaisBridge?.reportError?.(`${e.message} (${e.filename?.split('/').pop() ?? '?'}:${e.lineno})`);
+  } catch {
+    /* no host to tell */
+  }
 });
 
 /** Preferences persist locally; the keyboard has nowhere else to put them. */
