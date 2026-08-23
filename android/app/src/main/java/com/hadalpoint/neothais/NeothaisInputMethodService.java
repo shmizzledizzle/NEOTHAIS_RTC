@@ -85,9 +85,13 @@ public class NeothaisInputMethodService extends InputMethodService {
         int height = Math.round(KEYBOARD_HEIGHT_DP * getResources().getDisplayMetrics().density);
 
         FrameLayout container = new FrameLayout(this);
-        container.setLayoutParams(new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, height));
         container.setBackgroundColor(0xFF05070C);
+        // InputMethodService.setInputView() discards whatever LayoutParams it is handed and
+        // re-adds the view as MATCH_PARENT x WRAP_CONTENT. So the height has to come from the
+        // children measuring that tall, not from asking the container to be that tall — plus
+        // a minimum as a backstop. Getting this wrong silently shrinks the keyboard, and the
+        // arcs then hit their vertical-headroom clamp and shrink with it.
+        container.setMinimumHeight(height);
 
         webView = new WebView(this);
 
@@ -125,10 +129,15 @@ public class NeothaisInputMethodService extends InputMethodService {
                     @NonNull WebView view,
                     @NonNull WebResourceRequest request,
                     @NonNull WebResourceErrorCompat error) {
-                // A sub-resource failure matters as much as the main document: one missing
-                // module leaves the keyboard blank.
-                fail("load failed\n" + request.getUrl().getLastPathSegment()
-                        + "\n" + error.getDescription());
+                // Only the document itself is fatal. WebView asks for /favicon.ico on its own
+                // and there is not one, so treating every sub-resource failure as fatal put a
+                // red error over a perfectly working keyboard.
+                String path = request.getUrl().getLastPathSegment();
+                if (!request.isForMainFrame() || isIncidental(path)) {
+                    Log.d(TAG, "ignored sub-resource failure: " + path + " " + error.getDescription());
+                    return;
+                }
+                fail("load failed\n" + path + "\n" + error.getDescription());
             }
 
             @Override
@@ -136,8 +145,12 @@ public class NeothaisInputMethodService extends InputMethodService {
                     @NonNull WebView view,
                     @NonNull WebResourceRequest request,
                     @NonNull WebResourceResponse response) {
-                fail("HTTP " + response.getStatusCode() + "\n"
-                        + request.getUrl().getLastPathSegment());
+                String path = request.getUrl().getLastPathSegment();
+                if (isIncidental(path)) {
+                    Log.d(TAG, "ignored sub-resource HTTP " + response.getStatusCode() + ": " + path);
+                    return;
+                }
+                fail("HTTP " + response.getStatusCode() + "\n" + path);
             }
         });
 
@@ -159,7 +172,7 @@ public class NeothaisInputMethodService extends InputMethodService {
         webView.addJavascriptInterface(new Bridge(), "NeothaisBridge");
         webView.loadUrl(ENTRY_URL);
         container.addView(webView, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                ViewGroup.LayoutParams.MATCH_PARENT, height));
 
         // Added last so it paints over the WebView, and hidden once the page reports in.
         status = new TextView(this);
@@ -171,9 +184,15 @@ public class NeothaisInputMethodService extends InputMethodService {
         int pad = Math.round(16 * getResources().getDisplayMetrics().density);
         status.setPadding(pad, pad, pad, pad);
         container.addView(status, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                ViewGroup.LayoutParams.MATCH_PARENT, height));
 
         return container;
+    }
+
+    /** Requests the browser makes on its own initiative, which we never shipped. */
+    private static boolean isIncidental(String lastPathSegment) {
+        return lastPathSegment != null
+                && (lastPathSegment.equals("favicon.ico") || lastPathSegment.endsWith(".map"));
     }
 
     /** Surface a fault on the keyboard itself, since the log may not be readable. */

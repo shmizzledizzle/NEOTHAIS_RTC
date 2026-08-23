@@ -280,6 +280,25 @@ now asks `InputMethodManager` instead. There is no supported way to read which I
 currently *selected*, so the keyboard stamps its own last-use time into
 `SharedPreferences` for the setup screen to read.
 
+Two further faults showed up only on the device, both invisible to the build:
+
+- **The keyboard never appeared.** `onEvaluateInputViewShown()` returns false by default
+  whenever the framework believes a hard keyboard is attached, which it did with the phone
+  tethered for development. Forced true.
+- **Then it appeared at two thirds size.** `InputMethodService.setInputView()` discards the
+  LayoutParams of the view it is handed and re-adds it as `MATCH_PARENT x WRAP_CONTENT`, so
+  the requested 196dp was dropped and the view collapsed to about 125dp. The arcs then hit
+  their vertical-headroom clamp and shrank to a 107px radius with a 38px band, which is why
+  the lettering came out cramped and overlapping. The height now comes from the children
+  measuring that tall, with `setMinimumHeight` as a backstop; radius is back to 134px with a
+  65px band, limited by arc separation as intended rather than by height.
+
+Both were found by making the keyboard report its own state on screen, after the device
+turned out to withhold the main logcat buffer. That overlay was itself over-eager at first —
+WebView requests `/favicon.ico` unprompted, there is not one, and every sub-resource failure
+was being treated as fatal, so a red error covered a working keyboard. Only main-frame
+failures are fatal now.
+
 Still unmeasured: WebView input latency with the keyboard actually selected. That is the
 one thing likely to decide whether this needs a native Kotlin port of `engine.js`.
 

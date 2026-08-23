@@ -112,3 +112,9 @@ Every bridge method posts to a main-looper `Handler`.
 - **Keyboard height is a constant** (`KEYBOARD_HEIGHT_DP = 196`). Past roughly this height
   the extra space sits above the arcs rather than enlarging them, because the radii scale
   with surface *width* (§2.1) and are capped so the two arcs cannot overlap.
+
+  The height has to be carried by the *children* of the returned view.
+  `InputMethodService.setInputView()` discards the LayoutParams you give it and re-adds the
+  view as `MATCH_PARENT x WRAP_CONTENT`, so setting the height on the container alone is
+  silently ignored. The symptom is a keyboard about 125dp tall whose arcs have shrunk to
+  meet their vertical-headroom clamp — small, cramped lettering, and nothing in the log.
