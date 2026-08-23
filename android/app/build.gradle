@@ -1,0 +1,64 @@
+plugins {
+    id 'com.android.application'
+}
+
+/*
+ * The keyboard runs the very same web app as the prototype — no second copy of the
+ * gesture engine to keep in step. These files are the single source of truth at the repo
+ * root; this task stages them into the APK's assets at build time.
+ */
+def webAssetsDir = layout.buildDirectory.dir('generated/webAssets')
+
+tasks.register('syncWebAssets', Copy) {
+    description = 'Stages the web prototype from the repo root into the APK assets.'
+    from(rootProject.file('..')) {
+        include 'index.html'
+        include 'styles.css'
+        include 'src/**'
+        include 'neothais_layout.json'
+        include 'neothais_layout_v2.json'
+    }
+    into webAssetsDir
+}
+
+android {
+    namespace 'com.hadalpoint.neothais'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.hadalpoint.neothais'
+        // WebViewAssetLoader and the CSS the renderer relies on need a modern WebView.
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0.0'
+    }
+
+    sourceSets {
+        main {
+            assets.srcDir(webAssetsDir)
+        }
+    }
+
+    buildTypes {
+        debug {
+            // Debug-signed on purpose: this is a sideloaded prototype, not a release.
+            applicationIdSuffix ''
+        }
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // Serves bundled assets over a real https origin so ES module imports pass CORS.
+    implementation 'androidx.webkit:webkit:1.11.0'
+}
+
+tasks.named('preBuild') { dependsOn 'syncWebAssets' }

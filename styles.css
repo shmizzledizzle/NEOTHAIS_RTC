@@ -574,3 +574,104 @@ td.cs-tap {
     animation: none;
   }
 }
+
+/* ------------------------------------------------------------------ system keyboard mode
+ *
+ * Applied when the page is hosted by the Android InputMethodService. The arcs are the
+ * entire surface: the device frame, text canvas, stats and controls all belong to the
+ * browser demo and would only steal height from a keyboard that is ~196dp tall.
+ */
+
+body.ime-mode {
+  display: block;
+  background: #05070c;
+  overflow: hidden;
+}
+
+body.ime-mode .device {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+body.ime-mode .screen {
+  border-radius: 0;
+  background: linear-gradient(180deg, #0b1019, #05070c 70%);
+}
+
+body.ime-mode .content,
+body.ime-mode .controls {
+  display: none;
+}
+
+.ime-bar {
+  position: absolute;
+  z-index: 5;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 12px;
+  pointer-events: none;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+}
+
+.ime-brand {
+  color: rgba(232, 242, 247, 0.3);
+}
+
+.ime-brand b {
+  color: rgba(125, 233, 255, 0.55);
+  font-weight: 600;
+}
+
+.ime-mod {
+  padding: 2px 7px;
+  border-radius: 999px;
+  color: var(--bg);
+  background: var(--accent);
+  opacity: 0;
+  transition: opacity 110ms ease;
+}
+
+.ime-mod[data-state='shift'],
+.ime-mod[data-state='caps'] {
+  opacity: 1;
+}
+
+.ime-mod[data-state='caps'] {
+  background: var(--accent-warm);
+}
+
+/* Escape hatch back to the user's usual keyboard. Sits dead centre at the bottom, in the
+   gap between the two thumb arcs, so it cannot be hit by a gesture. */
+.ime-switch {
+  position: absolute;
+  z-index: 5;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 40px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  background: rgba(10, 16, 24, 0.8);
+  color: rgba(232, 242, 247, 0.5);
+  font-size: 13px;
+  line-height: 1;
+}
+
+.ime-switch:active {
+  background: rgba(125, 233, 255, 0.2);
+  color: var(--ink);
+}

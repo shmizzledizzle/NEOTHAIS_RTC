@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NEOTHAIS RTC</string>
+    <string name="ime_label">NEOTHAIS RTC (Radial Thumb Chord)</string>
+    <string name="subtype_label">English (Radial Thumb Chord)</string>
+</resources>

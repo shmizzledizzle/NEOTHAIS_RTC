@@ -42,6 +42,15 @@
              screen dimensions (§2.1), not to a keyboard-sized box. -->
         <div id="keyboard" class="keyboard"></div>
 
+        <!-- Shown only when running as an Android system keyboard, where the demo
+             chrome above is hidden. -->
+        <div id="ime-bar" class="ime-bar" hidden>
+          <span class="ime-brand">NEOTHAIS <b>RTC</b></span>
+          <span id="ime-mod" class="ime-mod" data-state="off"></span>
+        </div>
+        <button id="ime-switch" class="ime-switch" type="button" hidden
+                aria-label="Switch keyboard">&#9000;</button>
+
         <div class="controls">
           <label class="control">
             <span>Layout</span>

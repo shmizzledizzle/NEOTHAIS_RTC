@@ -181,14 +181,28 @@ zones are resolved by angle, per the JSON.
   flicks, chords, shift/caps, both symbol layers, wheel cancel, off-arc rejection), plus
   typing "the stars in the east" and confirming repeats like "see" survive.
 
+## Android system keyboard
+
+§7.4's `InputMethodService` binding is built — see [`android/`](android/). It hosts the
+web app in a WebView and turns engine events into `InputConnection` calls, so the input
+logic is the same code the test suite covers rather than a second implementation to keep
+in step. Assets are staged into the APK from the repo root at build time.
+
+Verified: manifest (`BIND_INPUT_METHOD`, `android.view.InputMethod`, `android.view.im`
+metadata), v2 signature, asset bundling, and the whole gesture set driven through a
+stubbed bridge at the real keyboard size (360×196 dp) — taps, flicks, chords, shift/caps,
+both symbol layers, space/backspace/enter routing, and `resetForNewField`. At that size
+each zone is a 37×61 dp target, larger than a QWERTY key on the same phone.
+
+Not verified: anything requiring hardware. No device was attached, so WebView input
+latency is unmeasured. That is the one thing likely to decide whether this needs a native
+Kotlin port of `engine.js`.
+
 ## Not done
 
-- **Native keyboards.** §7.4's Android `InputMethodService` / iOS
-  `UIInputViewController` bindings are not built — there is no JDK or Gradle in this
-  environment, and no Xcode. The port is scoped for it though: `engine.js`, `layout.js`
-  and `geometry.js` are DOM-free and would move across unchanged; only `app.js` (pointer
-  binding) and `renderer.js` are platform code.
-- **Real-thumb testing.** Every threshold here is validated against synthesised strokes,
-  not hands. `npm start` serves on the LAN for exactly this reason — the numbers most
-  likely to need adjusting on contact with real thumbs are `chord_angular_frac`,
-  `chord_radial_drift_frac` and `flick_threshold_px`.
+- **iOS.** No `UIInputViewController` binding; there is no Xcode here. The same split
+  applies — `engine.js`, `layout.js` and `geometry.js` are DOM-free and portable, only
+  `app.js` and `renderer.js` are platform code.
+- **Real-thumb testing.** Every threshold is validated against synthesised strokes, not
+  hands. The numbers most likely to need adjusting on contact with real thumbs are
+  `chord_angular_frac`, `chord_radial_drift_frac` and `flick_threshold_px`.

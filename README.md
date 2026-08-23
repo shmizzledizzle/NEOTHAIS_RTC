@@ -7,6 +7,9 @@
 > conflicts; all of it is logged with reproductions in
 > [`IMPLEMENTATION_NOTES.md`](IMPLEMENTATION_NOTES.md), and §8 below is the map of what
 > runs where.
+>
+> Try it: **https://shmizzledizzle.github.io/NEOTHAIS_RTC/** · install it as an Android
+> system keyboard: [`android/`](android/README.md)
 
 # NEOTHAIS RTC (Radial Thumb Chord)
 ## Next-Generation Ergonomic Mobile Keyboard Specification
@@ -316,10 +319,15 @@ node tools/audit-collisions.mjs neothais_layout.json neothais_layout_v2.json
 | `src/renderer.js` | frosted arcs, glyphs, kinetic feedback, symbol wheel | §6 |
 | `src/app.js` | pointer binding — the only platform-specific module | §7.4 |
 | `tools/audit-collisions.mjs` | flick/chord collision analysis | — |
+| `android/` | Android `InputMethodService` — the system keyboard | §7.4 |
 
-`layout.js`, `geometry.js` and `engine.js` have no DOM dependency, so an Android
-`InputMethodService` or iOS `UIInputViewController` port replaces `app.js` and
-`renderer.js` and keeps the input logic as-is. Neither native binding is built yet.
+Live demo: **https://shmizzledizzle.github.io/NEOTHAIS_RTC/** — open it on a phone.
+
+`layout.js`, `geometry.js` and `engine.js` have no DOM dependency, so a native port
+replaces `app.js` and `renderer.js` and keeps the input logic as-is. The Android keyboard
+in [`android/`](android/README.md) takes the shortcut of hosting the web app in a WebView,
+which reuses the tested engine verbatim; see that README for how to build and install it.
+No iOS binding yet.
 
 **Deviations from the text above** are individually justified in
 [`IMPLEMENTATION_NOTES.md`](IMPLEMENTATION_NOTES.md): the chord/flick classifier is
