@@ -1,0 +1,127 @@
+{
+  "layout_name": "NEOTHAIS_RTC_EN_V2_COLLISION_FREE",
+  "version": "2.0.0",
+  "_comment": [
+    "Same eight primary taps, same chords, same zone geometry as V1 — but every unique",
+    "token now sits on a flick direction that is RADIAL at its zone (across the arc band)",
+    "rather than TANGENTIAL (along the arc, into the next zone). Tangential flicks are the",
+    "same physical motion as a chord sweep, so in V1 they were unreachable: SPACE,",
+    "BACKSPACE, k, d and u were all shadowed. Verify with:",
+    "  node tools/audit-collisions.mjs neothais_layout_v2.json",
+    "Changes from V1 are a handful of swaps inside the same zones, so the frequency logic",
+    "and thumb muscle memory of the original layout are preserved:",
+    "  L1  up/down       c / u        (was u / c)",
+    "  L4  right/down    x / k        (was k / x)",
+    "  R1  up/left       BACKSPACE    (was w / BACKSPACE) — w moves to R4",
+    "  R2  down/left     d / b        (was b / d)",
+    "  R4  right/down/left  x / er / w   (was er / v / x) — v stays on L3",
+    "Tangential slots keep redundant duplicates so no gesture goes to waste."
+  ],
+  "arc_settings": {
+    "left_origin_normalized": [0.15, 0.92],
+    "right_origin_normalized": [0.85, 0.92],
+
+    "inner_radius_mm": 45.0,
+    "outer_radius_mm": 95.0,
+    "inner_radius_frac": 0.18,
+    "outer_radius_frac": 0.38,
+    "radius_mode": "fraction",
+
+    "flick_threshold_px": 24.0,
+    "tap_timeout_ms": 150,
+
+    "chord_timeout_ms": 280,
+    "long_press_ms": 350,
+    "double_tap_ms": 280,
+    "flick_timeout_ms": 0,
+
+    "chord_radial_drift_frac": 0.3,
+    "chord_angular_frac": 0.8,
+
+    "hit_slop_inner_frac": 0.7,
+    "hit_slop_outer_frac": 1.3,
+    "drag_slop_inner_frac": 0.45,
+    "drag_slop_outer_frac": 1.9,
+
+    "sequential_slide_fallback": false,
+    "double_tap_shift": false
+  },
+  "left_arc_zones": [
+    {
+      "zone_id": "L1",
+      "angle_range": [15, 37.5],
+      "tap_char": "a",
+      "flicks": { "up": "c", "right": "y", "down": "u", "left": "SHIFT" }
+    },
+    {
+      "zone_id": "L2",
+      "angle_range": [37.5, 60.0],
+      "tap_char": "o",
+      "flicks": { "up": "l", "right": "m", "down": "p", "left": "b" }
+    },
+    {
+      "zone_id": "L3",
+      "angle_range": [60.0, 82.5],
+      "tap_char": "i",
+      "flicks": { "up": "v", "right": "q", "down": "j", "left": "z" }
+    },
+    {
+      "zone_id": "L4",
+      "angle_range": [82.5, 105.0],
+      "tap_char": "n",
+      "flicks": { "up": "g", "right": "x", "down": "k", "left": "NUM_LAYER" }
+    }
+  ],
+  "right_arc_zones": [
+    {
+      "zone_id": "R1",
+      "angle_range": [75.0, 97.5],
+      "tap_char": "h",
+      "flicks": { "up": "BACKSPACE", "right": "ENTER", "down": "SPACE", "left": "BACKSPACE" }
+    },
+    {
+      "zone_id": "R2",
+      "angle_range": [97.5, 120.0],
+      "tap_char": "s",
+      "flicks": { "up": "f", "right": "c", "down": "d", "left": "b" }
+    },
+    {
+      "zone_id": "R3",
+      "angle_range": [120.0, 142.5],
+      "tap_char": "t",
+      "flicks": { "up": "r", "right": "th", "down": "PUNCT", "left": "SPACE" }
+    },
+    {
+      "zone_id": "R4",
+      "angle_range": [142.5, 165.0],
+      "tap_char": "e",
+      "flicks": { "up": "w", "right": "x", "down": "er", "left": "w" }
+    }
+  ],
+  "chords": [
+    { "sequence": ["R3", "R4"], "output": "te" },
+    { "sequence": ["R3", "R1"], "output": "th" },
+    { "sequence": ["L4", "L3"], "output": "in" },
+    { "sequence": ["L1", "L2"], "output": "an" },
+    { "sequence": ["R2", "R3"], "output": "st" },
+    { "sequence": ["R4", "R3"], "output": "er" },
+    { "sequence": ["R1", "R4"], "output": "he" },
+    { "sequence": ["L4", "L2"], "output": "on" }
+  ],
+  "layers": {
+    "NUM_LAYER": {
+      "label": "123",
+      "rings": [
+        { "items": ["!", "@", "#", "$", "%", "&", "?", "*"] },
+        { "items": ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"] }
+      ]
+    },
+    "PUNCT": {
+      "label": ".,?",
+      "rings": [
+        { "items": ["'", "\"", "-", "_", "/", ":", ";", "+"] },
+        { "items": [".", ",", "?", "!", "(", ")", "…", "@"] }
+      ]
+    }
+  }
+}

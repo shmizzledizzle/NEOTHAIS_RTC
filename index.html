@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#05070c" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>NEOTHAIS RTC — Radial Thumb Chord</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="device">
+      <main class="screen">
+        <div class="content">
+          <header class="masthead">
+            <div class="brand">
+              <h1>NEOTHAIS <span>RTC</span></h1>
+              <p class="tagline">Radial Thumb Chord · zero-prediction input</p>
+            </div>
+            <p id="layout-info" class="layout-info" data-ok="true">loading layout…</p>
+          </header>
+
+          <section class="canvas" aria-label="Text output">
+            <div id="text" class="text" data-empty="true" role="textbox" aria-readonly="true"></div>
+            <span id="modifier" class="modifier" data-state="off"></span>
+          </section>
+
+          <div id="stats" class="stats"></div>
+
+          <details class="sheet">
+            <summary>Gesture map</summary>
+            <div id="cheat-sheet"></div>
+            <p class="sheet-note">
+              Tap a zone for its primary letter. Flick out for the letter on that edge.
+              Sweep along the arc onto the next zone for a bigram chord. Hold 350&nbsp;ms for
+              numbers and symbols.
+            </p>
+          </details>
+        </div>
+
+        <!-- The keyboard is a full-surface layer: the spec anchors its thumb origins to
+             screen dimensions (§2.1), not to a keyboard-sized box. -->
+        <div id="keyboard" class="keyboard"></div>
+
+        <div class="controls">
+          <label class="control">
+            <span>Layout</span>
+            <select id="layout-select"></select>
+          </label>
+          <label class="control toggle">
+            <input id="toggle-hints" type="checkbox" checked />
+            <span>Hints</span>
+          </label>
+          <label class="control toggle">
+            <input id="toggle-frost" type="checkbox" checked />
+            <span>Frost</span>
+          </label>
+          <label class="control toggle">
+            <input id="toggle-haptics" type="checkbox" checked />
+            <span>Haptics</span>
+          </label>
+          <button id="clear" type="button" class="control button">Clear</button>
+        </div>
+      </main>
+    </div>
+
+    <script type="module" src="./src/app.js"></script>
+  </body>
+</html>

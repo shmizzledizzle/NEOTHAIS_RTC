@@ -1,0 +1,14 @@
+{
+  "name": "neothais-rtc",
+  "version": "1.0.0",
+  "description": "NEOTHAIS RTC (Radial Thumb Chord) — ergonomic radial thumb-chord keyboard, web prototype",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node tools/serve.js",
+    "test": "node --test test/"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
