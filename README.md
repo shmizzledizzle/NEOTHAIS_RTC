@@ -1,5 +1,13 @@
 # NEOTHAIS_RTC
 
+> **Implemented.** A working web prototype of this specification lives in this repo.
+> `npm start`, then open the printed LAN address on your phone. `npm test` runs the
+> gesture-engine suite. Building it surfaced five gestures that the layout below makes
+> geometrically unreachable — including space and backspace — plus a handful of smaller
+> conflicts; all of it is logged with reproductions in
+> [`IMPLEMENTATION_NOTES.md`](IMPLEMENTATION_NOTES.md), and §8 below is the map of what
+> runs where.
+
 # NEOTHAIS RTC (Radial Thumb Chord)
 ## Next-Generation Ergonomic Mobile Keyboard Specification
 **Document Version:** 1.0.0  
@@ -286,4 +294,39 @@ To implement NEOTHAIS RTC in your environment:
 4. **Target Platform Binding:** Render canvas or native keyboard view (e.g., Android `InputMethodService`, iOS `UIInputViewController`, or web demo utilizing HTML5 Canvas / SVG).
 
 ---
-*NEOTHAIS RTC Specification Sheet â€” Optimized for High-Velocity, Zero-Autocorrect Ergonomic Mobile Input.*
+
+## 8. Implementation Status
+
+Web prototype (spec §7.4), zero dependencies, ES modules.
+
+```
+npm start     # static server; prints a LAN URL to open on a phone
+npm test      # 62 unit tests: geometry, layout validation, gesture engine
+node tools/audit-collisions.mjs neothais_layout.json neothais_layout_v2.json
+              # layout reachability audit; non-zero exit if a token is unreachable
+```
+
+| file | role | spec |
+| :--- | :--- | :--- |
+| `neothais_layout.json` | §5.1 layout, verbatim | §3, §5.1 |
+| `neothais_layout_v2.json` | collision-free remap, **shipped default** | see notes §1 |
+| `src/layout.js` | config parser, validator, alphabet audit | §7.1 |
+| `src/geometry.js` | polar transform, zone resolution, wheel geometry | §2.1, §7.2 |
+| `src/engine.js` | tap / flick / chord state machine, DOM-free | §4, §5.2, §7.3 |
+| `src/renderer.js` | frosted arcs, glyphs, kinetic feedback, symbol wheel | §6 |
+| `src/app.js` | pointer binding — the only platform-specific module | §7.4 |
+| `tools/audit-collisions.mjs` | flick/chord collision analysis | — |
+
+`layout.js`, `geometry.js` and `engine.js` have no DOM dependency, so an Android
+`InputMethodService` or iOS `UIInputViewController` port replaces `app.js` and
+`renderer.js` and keeps the input logic as-is. Neither native binding is built yet.
+
+**Deviations from the text above** are individually justified in
+[`IMPLEMENTATION_NOTES.md`](IMPLEMENTATION_NOTES.md): the chord/flick classifier is
+decided by motion shape rather than §5.2's evaluation order, two of §4.1's timing gates
+are removed because they emit nothing, §4.2's terminal-flick `"te"`/`"th"` split is
+dropped as unimplementable, and §4.3's double-tap-for-shift is off by default because it
+makes double letters untypeable.
+
+---
+*NEOTHAIS RTC Specification Sheet — Optimized for High-Velocity, Zero-Autocorrect Ergonomic Mobile Input.*
