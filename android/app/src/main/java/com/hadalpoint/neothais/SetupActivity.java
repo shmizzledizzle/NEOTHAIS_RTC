@@ -7,6 +7,7 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.view.inputmethod.InputMethodInfo;
 import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
@@ -25,6 +26,10 @@ import android.view.inputmethod.InputMethodManager;
  * keep the app free of any dependency it does not need.
  */
 public class SetupActivity extends Activity {
+
+    /** Shared with the keyboard service, which stamps it each time it is shown. */
+    static final String PREFS = "neothais";
+    static final String KEY_LAST_USED = "last_used";
 
     private TextView status;
 
@@ -79,26 +84,57 @@ public class SetupActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        status.setText(statusLine());
+        // A status line is not worth crashing a launcher screen over, whatever the platform
+        // decides to restrict next.
+        String line;
+        try {
+            line = statusLine();
+        } catch (Exception e) {
+            line = "Open Settings to enable the keyboard.";
+        }
+        status.setText(line);
     }
 
     /** Which of the two setup steps still needs doing. */
     private String statusLine() {
         if (!isEnabled()) return "Not enabled yet — start with step 1.";
-        if (!isSelected()) return "Enabled. Now switch to it with step 2.";
-        return "Active. Open any text field and start typing.";
+        long used = lastUsed();
+        if (used == 0L) return "Enabled. Now switch to it with step 2.";
+        return "Enabled, and last used " + describeAge(System.currentTimeMillis() - used) + ".";
     }
 
+    /**
+     * Is this keyboard enabled in system settings?
+     *
+     * Read through InputMethodManager, not `Settings.Secure.ENABLED_INPUT_METHODS`. That
+     * setting became unreadable to apps targeting SDK 34+, and reading it throws
+     * SecurityException rather than returning null — which crashed this screen on Android
+     * 14 and up. There is no supported way to read which IME is *currently* selected, so
+     * the keyboard records its own last use instead (see NeothaisInputMethodService).
+     */
     private boolean isEnabled() {
-        String enabled = Settings.Secure.getString(
-                getContentResolver(), Settings.Secure.ENABLED_INPUT_METHODS);
-        return enabled != null && enabled.contains(getPackageName());
+        InputMethodManager imm =
+                (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm == null) return false;
+        for (InputMethodInfo info : imm.getEnabledInputMethodList()) {
+            if (getPackageName().equals(info.getPackageName())) return true;
+        }
+        return false;
     }
 
-    private boolean isSelected() {
-        String current = Settings.Secure.getString(
-                getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD);
-        return current != null && current.contains(getPackageName());
+    private long lastUsed() {
+        return getSharedPreferences(PREFS, MODE_PRIVATE).getLong(KEY_LAST_USED, 0L);
+    }
+
+    private static String describeAge(long ms) {
+        long seconds = Math.max(0L, ms) / 1000L;
+        if (seconds < 60) return "just now";
+        long minutes = seconds / 60;
+        if (minutes < 60) return minutes + (minutes == 1 ? " minute ago" : " minutes ago");
+        long hours = minutes / 60;
+        if (hours < 24) return hours + (hours == 1 ? " hour ago" : " hours ago");
+        long days = hours / 24;
+        return days + (days == 1 ? " day ago" : " days ago");
     }
 
     // ---------------------------------------------------------------- tiny view helpers

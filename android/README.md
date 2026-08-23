@@ -87,17 +87,24 @@ imports are subject to CORS and every `file://` document has a null origin, so t
 graph will not load from `file://` at all. `WebViewAssetLoader` gives the page a real
 origin. This is why `androidx.webkit` is the app's only dependency.
 
+**Restricted settings will crash a launcher screen.** `Settings.Secure.ENABLED_INPUT_METHODS`
+and `DEFAULT_INPUT_METHOD` became unreadable to apps targeting SDK 34+, and reading them
+throws `SecurityException` rather than returning null. Whether the keyboard is enabled comes
+from `InputMethodManager.getEnabledInputMethodList()`; there is no supported way to read
+which IME is *selected*, so the service records its own last use in `SharedPreferences`.
+
 **Bridge methods hop to the main thread.** `@JavascriptInterface` methods are called on a
 WebView worker thread, but `InputConnection` must only be touched on the main thread.
 Every bridge method posts to a main-looper `Handler`.
 
 ## Known limitations
 
-- **Not yet run on physical hardware.** No device was attached when this was built. The
-  manifest, signature and asset bundling are verified, and the web layer was driven through
-  a stubbed bridge at the exact keyboard dimensions (360×196 dp) — every tap, flick, chord,
-  modifier and both symbol layers route correctly. But WebView touch latency and real thumb
-  ergonomics are unmeasured.
+- **Partly verified on hardware.** Installs and runs on a Samsung SM-S948U (Android 16,
+  SDK 36, 384 dp wide): the IME registers with the system, the setup screen renders, and
+  nothing crashes. The web layer was separately driven through a stubbed bridge at the real
+  keyboard size — every tap, flick, chord, modifier and both symbol layers route correctly.
+  Not yet measured: WebView touch latency and thumb ergonomics with the keyboard actually
+  selected.
 - **WebView, not native drawing.** This reuses the tested engine at the cost of some input
   latency versus a Kotlin/Canvas implementation. If it feels sluggish, the port target is
   `engine.js` → Kotlin; the geometry and layout modules are deliberately dependency-free to

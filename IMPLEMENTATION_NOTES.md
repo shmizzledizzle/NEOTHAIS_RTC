@@ -270,9 +270,18 @@ stubbed bridge at the real keyboard size (360×196 dp) — taps, flicks, chords,
 both symbol layers, space/backspace/enter routing, and `resetForNewField`. At that size
 each zone is a 37×61 dp target, larger than a QWERTY key on the same phone.
 
-Not verified: anything requiring hardware. No device was attached, so WebView input
-latency is unmeasured. That is the one thing likely to decide whether this needs a native
-Kotlin port of `engine.js`.
+Verified on hardware (Samsung SM-S948U, Android 16 / SDK 36): installs, registers as an
+IME, setup screen runs, no crashes.
+
+The first hardware run did crash, and the cause is worth recording:
+`Settings.Secure.ENABLED_INPUT_METHODS` is unreadable to apps targeting SDK 34+ and throws
+`SecurityException` instead of returning null, so the setup screen died in `onResume`. It
+now asks `InputMethodManager` instead. There is no supported way to read which IME is
+currently *selected*, so the keyboard stamps its own last-use time into
+`SharedPreferences` for the setup screen to read.
+
+Still unmeasured: WebView input latency with the keyboard actually selected. That is the
+one thing likely to decide whether this needs a native Kotlin port of `engine.js`.
 
 ## Not done
 

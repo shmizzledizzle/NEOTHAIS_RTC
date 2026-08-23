@@ -109,6 +109,12 @@ public class NeothaisInputMethodService extends InputMethodService {
         if (webView != null) {
             webView.evaluateJavascript("window.__rtc && window.__rtc.resetForNewField()", null);
         }
+        // There is no supported way for the setup screen to read which IME is selected, so
+        // leave it a note instead.
+        getSharedPreferences(SetupActivity.PREFS, MODE_PRIVATE)
+                .edit()
+                .putLong(SetupActivity.KEY_LAST_USED, System.currentTimeMillis())
+                .apply();
     }
 
     /** Never go fullscreen in landscape; the arcs are a strip, not a panel. */
