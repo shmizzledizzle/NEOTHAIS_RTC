@@ -27,7 +27,9 @@
     "outer_radius_frac": 0.38,
     "radius_mode": "fraction",
 
-    "flick_threshold_px": 24.0,
+    "flick_threshold_px": 30.0,
+    "flick_certain_px": 55.0,
+    "flick_min_velocity": 0.22,
     "tap_timeout_ms": 150,
 
     "chord_timeout_ms": 280,
@@ -44,7 +46,12 @@
     "drag_slop_outer_frac": 1.9,
 
     "sequential_slide_fallback": false,
-    "double_tap_shift": false
+    "double_tap_shift": false,
+
+    "repeat_delay_ms": 340,
+    "repeat_interval_ms": 62,
+    "repeat_min_interval_ms": 26,
+    "repeatable_commands": ["BACKSPACE"]
   },
   "left_arc_zones": [
     {
