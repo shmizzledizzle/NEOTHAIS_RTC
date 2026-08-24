@@ -15,8 +15,24 @@ import { Editor } from './editor.js';
 import { Haptics } from './haptics.js';
 import { resolveZone, screenFlickDirection } from './geometry.js';
 import { loadPredictor, WordTracker } from './predict.js';
+import { EmojiPanel, SettingsPanel, loadEmoji } from './panels.js';
 
 const PREFS_KEY = 'neothais.prefs.v1';
+
+/** Everything the settings panel can change, and what it starts as. */
+const DEFAULT_PREFS = {
+  scale: 1,
+  hints: 'all',
+  suggest: true,
+  haptics: true,
+  frost: true,
+  reducedMotion: false,
+  log: false,
+  layout: 'v2',
+  heightDp: 220,
+  recentEmoji: [],
+  learned: {},
+};
 
 /**
  * Where committed text goes.
@@ -72,9 +88,24 @@ class App {
     this.word = new WordTracker();
     this.suggestions = [];
     this.log = [];
-    this.prefs = { scale: 1, suggest: true, log: false, hints: 'all', ...readPrefs() };
-    this.renderer.setScale(this.prefs.scale);
-    this.renderer.setHintMode(this.prefs.hints);
+
+    this.emoji = new EmojiPanel({
+      root: dom.emojiPanel,
+      onPick: (emoji) => this.commitEmoji(emoji),
+      onClose: () => this.closePanels(),
+    });
+    this.settings = new SettingsPanel({
+      root: dom.settingsPanel,
+      prefs: null, // assigned below, once prefs exist
+      onChange: (patch) => this.changeSetting(patch),
+      onClose: () => this.closePanels(),
+      onReset: () => this.resetPrefs(),
+      // Only the Android host can resize the keyboard.
+      capabilities: { keyboardHeight: Boolean(window.NeothaisBridge?.setKeyboardHeight) },
+    });
+    this.prefs = { ...DEFAULT_PREFS, ...readPrefs() };
+    this.settings.prefs = this.prefs;
+    this.applyPrefs();
   }
 
   async loadPredictor() {
@@ -84,6 +115,27 @@ class App {
     } catch (err) {
       console.warn('[NEOTHAIS] suggestions unavailable:', err.message);
     }
+  }
+
+  async loadEmoji() {
+    try {
+      this.emoji.setData(await loadEmoji('./data/emoji-en.json'));
+      this.emoji.setRecent(this.prefs.recentEmoji);
+    } catch (err) {
+      console.warn('[NEOTHAIS] emoji unavailable:', err.message);
+    }
+  }
+
+  /** Push every preference at the things that care about it. */
+  applyPrefs() {
+    this.renderer.setScale(this.prefs.scale);
+    this.renderer.setHintMode(this.prefs.hints);
+    this.renderer.setFrostEnabled(this.prefs.frost);
+    if (this.haptics) this.haptics.enabled = this.prefs.haptics;
+    document.body.classList.toggle('show-log', this.prefs.log);
+    document.body.classList.toggle('reduced-motion', this.prefs.reducedMotion);
+    if (this.prefs.reducedMotion) this.renderer.clearTrail();
+    if (this.bridge?.setKeyboardHeight) this.bridge.setKeyboardHeight(this.prefs.heightDp);
   }
 
   savePrefs(patch) {
@@ -132,6 +184,60 @@ class App {
     const top = Math.min(...arcs.map((a) => a.origin.y - a.rMax));
     const field = Math.round(this.renderer.viewport.h - top + 14);
     document.documentElement.style.setProperty('--rtc-arc-height', `${field}px`);
+  }
+
+  openEmoji() {
+    this.settings.close();
+    this.emoji.setRecent(this.prefs.recentEmoji);
+    this.emoji.open();
+    document.body.classList.add('panel-open');
+  }
+
+  openSettings() {
+    this.emoji.close();
+    this.settings.open();
+    document.body.classList.add('panel-open');
+  }
+
+  closePanels() {
+    this.emoji.close();
+    this.settings.close();
+    document.body.classList.remove('panel-open');
+  }
+
+  commitEmoji(emoji) {
+    this.sink.commit(emoji);
+    // An emoji ends the word, the same as any other non-letter.
+    this.word.reset();
+    this.refreshSuggestions();
+    const recent = [emoji, ...(this.prefs.recentEmoji ?? []).filter((e) => e !== emoji)].slice(0, 24);
+    this.savePrefs({ recentEmoji: recent });
+    this.editor.stats.gestures += 1;
+    this.editor.stats.chars += [...emoji].length;
+    this.editor.render();
+    this.haptics.fire('commit');
+  }
+
+  changeSetting(patch) {
+    this.savePrefs(patch);
+    if (patch.layout) {
+      // Swapping layouts reloads the whole model, so let the host drive it.
+      this.onLayoutChange?.(patch.layout);
+      return;
+    }
+    this.applyPrefs();
+    if ('scale' in patch || 'hints' in patch) this.resize();
+    if ('suggest' in patch) this.refreshSuggestions();
+  }
+
+  resetPrefs() {
+    this.prefs = { ...DEFAULT_PREFS };
+    this.settings.prefs = this.prefs;
+    writePrefs(this.prefs);
+    this.applyPrefs();
+    this.resize();
+    this.refreshSuggestions();
+    this.settings.open();
   }
 
   /** Recompute the suggestion strip from the word being typed. */
@@ -411,9 +517,10 @@ async function main() {
     stats: document.getElementById('stats'),
     layoutInfo: document.getElementById('layout-info'),
     modifier: document.getElementById('modifier'),
-    layoutSelect: document.getElementById('layout-select'),
     cheatSheet: document.getElementById('cheat-sheet'),
     suggestions: document.getElementById('suggestions'),
+    emojiPanel: document.getElementById('emoji-panel'),
+    settingsPanel: document.getElementById('settings-panel'),
     log: document.getElementById('gesture-log'),
     imeBar: document.getElementById('ime-bar'),
     imeMod: document.getElementById('ime-mod'),
@@ -433,13 +540,6 @@ async function main() {
     }
   }
 
-  for (const { file, label } of LAYOUTS) {
-    const opt = document.createElement('option');
-    opt.value = file;
-    opt.textContent = label;
-    dom.layoutSelect.append(opt);
-  }
-
   const activate = async (file) => {
     try {
       await app.load(file);
@@ -451,11 +551,11 @@ async function main() {
     }
   };
 
-  await activate(LAYOUTS[0].file);
+  app.onLayoutChange = (which) => activate(which === 'v1' ? LAYOUTS[1].file : LAYOUTS[0].file);
+  await activate(app.prefs.layout === 'v1' ? LAYOUTS[1].file : LAYOUTS[0].file);
   await app.loadPredictor();
+  await app.loadEmoji();
   app.refreshSuggestions();
-
-  dom.layoutSelect.addEventListener('change', () => activate(dom.layoutSelect.value));
 
   const kb = dom.keyboard;
   kb.addEventListener('pointerdown', (e) => app.onPointerDown(e));
@@ -466,49 +566,17 @@ async function main() {
   kb.addEventListener('contextmenu', (e) => e.preventDefault());
 
   document.getElementById('clear').addEventListener('click', () => app.editor.clear());
-  const hintMode = document.getElementById('hint-mode');
-  hintMode.value = app.prefs.hints;
-  hintMode.addEventListener('change', (e) => {
-    app.savePrefs({ hints: e.target.value });
-    app.renderer.setHintMode(e.target.value);
-  });
-  document.getElementById('toggle-frost').addEventListener('change', (e) => {
-    app.renderer.setFrostEnabled(e.target.checked);
-  });
-  document.getElementById('toggle-haptics').addEventListener('change', (e) => {
-    app.haptics.enabled = e.target.checked;
-  });
 
-  const suggestToggle = document.getElementById('toggle-suggest');
-  suggestToggle.checked = app.prefs.suggest;
-  suggestToggle.addEventListener('change', (e) => {
-    app.savePrefs({ suggest: e.target.checked });
-    app.refreshSuggestions();
+  // Everything adjustable now lives in the settings panel, which is reachable from the
+  // keyboard itself — the browser demo is not the only place this runs.
+  document.getElementById('open-emoji').addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    app.openEmoji();
   });
-
-  const logToggle = document.getElementById('toggle-log');
-  logToggle.checked = app.prefs.log;
-  const applyLog = () => {
-    document.body.classList.toggle('show-log', app.prefs.log);
-    if (app.prefs.log) dom.log.textContent = app.log.join('\n');
-  };
-  logToggle.addEventListener('change', (e) => {
-    app.savePrefs({ log: e.target.checked });
-    applyLog();
+  document.getElementById('open-settings').addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    app.openSettings();
   });
-  applyLog();
-
-  const scaleInput = document.getElementById('scale');
-  scaleInput.value = String(app.prefs.scale);
-  const applyScale = (value) => {
-    const scale = Number(value);
-    app.savePrefs({ scale });
-    app.renderer.setScale(scale);
-    app.resize();
-    document.getElementById('scale-value').textContent = `${Math.round(scale * 100)}%`;
-  };
-  scaleInput.addEventListener('input', (e) => applyScale(e.target.value));
-  applyScale(app.prefs.scale);
 
   const ro = new ResizeObserver(() => app.resize());
   ro.observe(kb);

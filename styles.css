@@ -776,26 +776,241 @@ body.ime-mode .suggestion {
   background: var(--accent-warm);
 }
 
-/* Escape hatch back to the user's usual keyboard. Sits dead centre at the bottom, in the
-   gap between the two thumb arcs, so it cannot be hit by a gesture. */
-.ime-switch {
+/* Chrome buttons live dead centre at the bottom, in the gap between the two thumb arcs,
+   where no gesture can reach them. */
+.kb-chrome {
   position: absolute;
   z-index: 5;
   bottom: 4px;
   left: 50%;
   transform: translateX(-50%);
-  width: 40px;
-  height: 26px;
+  display: flex;
+  gap: 6px;
+}
+
+.kb-chrome-btn {
+  width: 38px;
+  height: 28px;
   padding: 0;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 999px;
-  background: rgba(10, 16, 24, 0.8);
-  color: rgba(232, 242, 247, 0.5);
-  font-size: 13px;
+  background: rgba(10, 16, 24, 0.82);
+  color: rgba(232, 242, 247, 0.62);
+  font-size: 14px;
   line-height: 1;
+  touch-action: manipulation;
 }
 
-.ime-switch:active {
+.kb-chrome-btn:active {
   background: rgba(125, 233, 255, 0.2);
   color: var(--ink);
+}
+
+/* ------------------------------------------------------------------ overlay panels */
+
+.panel {
+  position: absolute;
+  z-index: 7;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  /* Covers the arcs, not the text being typed. */
+  height: calc(var(--rtc-arc-height) + 40px);
+  display: none;
+  flex-direction: column;
+  background: rgba(5, 8, 14, 0.97);
+  backdrop-filter: blur(10px);
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.panel[data-open='true'] {
+  display: flex;
+}
+
+.panel-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.panel-title {
+  flex: 1 1 auto;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.panel-tabs {
+  flex: 1 1 auto;
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.panel-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.panel-tab {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 27px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1;
+  opacity: 0.5;
+  touch-action: manipulation;
+}
+
+.panel-tab.is-active {
+  background: rgba(125, 233, 255, 0.16);
+  opacity: 1;
+}
+
+.panel-close {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 27px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-dim);
+  font-size: 12px;
+  line-height: 1;
+  touch-action: manipulation;
+}
+
+.emoji-grid {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+  gap: 2px;
+  padding: 6px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.emoji {
+  aspect-ratio: 1;
+  min-height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 22px;
+  line-height: 1;
+  touch-action: manipulation;
+}
+
+.emoji:active {
+  background: rgba(125, 233, 255, 0.22);
+}
+
+/* ------------------------------------------------------------------ settings rows */
+
+.setting-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px 12px 12px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.setting-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.setting-name {
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.setting-hint {
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--ink-dim);
+}
+
+.setting-slider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.setting-slider input[type='range'] {
+  width: 104px;
+  accent-color: var(--accent);
+}
+
+.setting-value {
+  min-width: 42px;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--accent);
+}
+
+.setting select {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  padding: 5px 7px;
+  background: rgba(12, 20, 30, 0.9);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.setting input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+}
+
+.setting-reset {
+  width: 100%;
+  margin-top: 14px;
+  padding: 9px;
+  border: 1px solid rgba(255, 143, 143, 0.35);
+  border-radius: 10px;
+  background: transparent;
+  color: #ff8f8f;
+  font-size: 12px;
+  touch-action: manipulation;
+}
+
+/* A panel owns every touch while it is open. */
+body.panel-open .suggestions,
+body.panel-open .kb-chrome {
+  opacity: 0;
+  pointer-events: none;
+}
+
+body.reduced-motion .rtc-canvas {
+  display: none;
 }

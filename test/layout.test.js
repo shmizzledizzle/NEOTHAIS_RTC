@@ -49,7 +49,7 @@ test('V2 has no unreachable gestures; V1 has the ones it was written to fix', ()
 
   const v1 = auditCollisions(layout(V1)).findings.filter((f) => f.severity === 'unreachable');
   const lost = v1.map((f) => f.token).sort();
-  assert.deepEqual(lost, ['BACKSPACE', 'd', 'k', 'u'], 'the collisions V2 exists to resolve');
+  assert.deepEqual(lost, ['d', 'k', 'u'], 'the collisions V2 exists to resolve');
 });
 
 test('V2 keeps every zone assignment inside the zone it came from in V1', () => {
@@ -82,12 +82,10 @@ test('V2 changes only the directions it has to', () => {
     'L1.up: u -> null',
     'L4.down: x -> k',
     'L4.right: k -> null',
-    'R1.left: BACKSPACE -> null',
     'R1.up: w -> BACKSPACE',
     'R2.down: b -> d',
     'R2.left: d -> null',
     'R3.left: SPACE -> null',
-    'R3.right: th -> null',
     'R4.down: v -> er',
     'R4.left: x -> w',
     'R4.right: er -> x',

@@ -516,7 +516,7 @@ test('flicking up on H and holding keeps deleting', () => {
   assert.ok(events.some((e) => e.type === 'repeat' && e.phase === 'stop'));
 });
 
-test('the first delete fires immediately, not after the repeat delay', () => {
+test('the flick itself does not repeat until the thumb settles', () => {
   const { p, arcs } = processor();
   const pt = pointIn(arcs, 'R1');
   p.onTouchDown(pt.x, pt.y, 0);
@@ -525,7 +525,11 @@ test('the first delete fires immediately, not after the repeat delay', () => {
     events.push(...p.onTouchMove(x, y, t));
     events.push(...p.poll(t));
   }
-  assert.deepEqual(commands(events), ['BACKSPACE'], 'one delete by the end of the flick');
+  assert.deepEqual(commands(events), [], 'still moving, so nothing has repeated yet');
+  // Then it holds, and the first delete lands.
+  const held = [];
+  for (let t = 90; t <= 460; t += 20) held.push(...p.poll(t));
+  assert.deepEqual(commands(held), ['BACKSPACE']);
 });
 
 test('a quick flick without holding deletes exactly once', () => {
@@ -566,12 +570,30 @@ test('letters never auto-repeat, only listed commands do', () => {
   assert.ok(!events.some((e) => e.type === 'repeat'));
 });
 
-test('repeat never arms on a flick that could be a chord sweep', () => {
-  // R1 flick-left is BACKSPACE but points straight along the arc into R2, so resolving it
-  // early would race the chord classifier. It stays a release-time gesture.
+test('the inward swipe on H repeats too, not just the radial one', () => {
+  // Backspace's natural gesture is an inward swipe, which runs along the arc. Requiring a
+  // radial flick meant the one gesture people reach for was the one that would not repeat.
   const { p, arcs } = processor();
   const events = flickAndHold(p, arcs, 'R1', 'left');
-  assert.ok(!events.some((e) => e.type === 'repeat'), 'must not arm on a tangential flick');
+  const deletes = commands(events).filter((n) => n === 'BACKSPACE');
+  assert.ok(deletes.length > 4, `expected repeats from the inward swipe, got ${deletes.length}`);
+});
+
+test('a chord sweep that never pauses does not arm repeat', () => {
+  // The safeguard that replaces the direction test: a sweep is continuously moving, so it
+  // cannot satisfy the stillness requirement.
+  const { p, arcs } = processor();
+  const a = pointIn(arcs, 'R1');
+  const b = pointIn(arcs, 'R4');
+  const events = [];
+  events.push(...p.onTouchDown(a.x, a.y, 0));
+  for (const [x, y, t] of drag(a, b, { ms: 260, steps: 26 }).slice(1)) {
+    events.push(...p.onTouchMove(x, y, t));
+    events.push(...p.poll(t));
+  }
+  events.push(...p.onTouchUp(b.x, b.y, 270));
+  assert.ok(!events.some((e) => e.type === 'repeat'), 'a moving sweep must not repeat');
+  assert.equal(committed(events), 'he', 'and it still resolves as the chord');
 });
 
 test('sliding back toward the start pauses the repeat', () => {

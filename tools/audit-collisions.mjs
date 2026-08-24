@@ -9,8 +9,14 @@
  *
  * A flick is unreachable in practice when all three hold:
  *   - it is strongly tangential at its zone (|d . tangent| above --threshold), and
- *   - a chord is defined from that zone in the same direction along the arc, and
+ *   - a chord runs from that zone to its IMMEDIATE NEIGHBOUR in the same direction, and
  *   - the token it carries is not reachable by some other gesture.
+ *
+ * "Immediate neighbour" is the part that matters. A short flick only ever grazes the next
+ * sector, so it can only be confused with a chord that ends there. A chord to a zone two or
+ * three positions away needs a long, deliberate sweep and is in no danger of being mistaken
+ * for a flick — an earlier, coarser version of this check ignored the distance and condemned
+ * H flick-left (backspace) on account of the H-to-E chord three zones away.
  *
  * Usage:  node tools/audit-collisions.mjs [layout.json ...] [--threshold 0.7] [--json] [--strict]
  *
@@ -33,13 +39,15 @@ export const alignment = screenFlickAlignment;
 export function auditCollisions(layout, threshold = 0.7) {
   const coverage = auditCoverage(layout);
 
-  // Which zones can a chord be swept to from each zone, and in which arc direction?
+  // Chords that end on the zone immediately next door, keyed by origin zone and arc
+  // direction. Only these can be confused with a flick.
   const chordDir = new Map(); // `${zoneId}:${+1|-1}` -> chord
   for (const chord of layout.chords) {
     const from = layout.zonesById.get(chord.sequence[0]);
     const to = layout.zonesById.get(chord.sequence[chord.sequence.length - 1]);
-    const dir = Math.sign(to.index - from.index);
-    if (dir !== 0) chordDir.set(`${from.id}:${dir}`, chord);
+    const step = to.index - from.index;
+    if (Math.abs(step) !== 1) continue;
+    chordDir.set(`${from.id}:${Math.sign(step)}`, chord);
   }
 
   // Every placement of every token, and whether a chord shadows it.

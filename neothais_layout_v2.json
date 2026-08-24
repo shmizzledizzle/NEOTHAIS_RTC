@@ -87,7 +87,7 @@
       "zone_id": "R1",
       "angle_range": [75.0, 97.5],
       "tap_char": "h",
-      "flicks": { "up": "BACKSPACE", "right": "ENTER", "down": "SPACE", "left": null }
+      "flicks": { "up": "BACKSPACE", "right": "ENTER", "down": "SPACE", "left": "BACKSPACE" }
     },
     {
       "zone_id": "R2",
@@ -99,7 +99,7 @@
       "zone_id": "R3",
       "angle_range": [120.0, 142.5],
       "tap_char": "t",
-      "flicks": { "up": "r", "right": null, "down": "PUNCT", "left": null }
+      "flicks": { "up": "r", "right": "th", "down": "PUNCT", "left": null }
     },
     {
       "zone_id": "R4",

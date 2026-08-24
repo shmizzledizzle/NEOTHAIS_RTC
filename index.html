@@ -56,43 +56,20 @@
           <span class="ime-brand">NEOTHAIS <b>RTC</b></span>
           <span id="ime-mod" class="ime-mod" data-state="off"></span>
         </div>
-        <button id="ime-switch" class="ime-switch" type="button" hidden
-                aria-label="Switch keyboard">&#9000;</button>
+        <!-- Always-available chrome, in the dead space between the two arcs. -->
+        <div class="kb-chrome">
+          <button id="open-emoji" class="kb-chrome-btn" type="button" aria-label="Emoji">🙂</button>
+          <button id="open-settings" class="kb-chrome-btn" type="button" aria-label="Settings">⚙</button>
+          <button id="ime-switch" class="kb-chrome-btn" type="button" hidden
+                  aria-label="Switch keyboard">&#9000;</button>
+        </div>
 
+        <div id="emoji-panel" class="panel" data-open="false" aria-label="Emoji"></div>
+        <div id="settings-panel" class="panel" data-open="false" aria-label="Settings"></div>
+
+        <!-- Demo-only chrome. Everything else moved into the settings panel, which the
+             Android keyboard can reach too. -->
         <div class="controls">
-          <label class="control">
-            <span>Layout</span>
-            <select id="layout-select"></select>
-          </label>
-          <label class="control">
-            <span>Hints</span>
-            <select id="hint-mode">
-              <option value="all">All</option>
-              <option value="active">Active only</option>
-              <option value="off">Off</option>
-            </select>
-          </label>
-          <label class="control toggle">
-            <input id="toggle-frost" type="checkbox" checked />
-            <span>Frost</span>
-          </label>
-          <label class="control toggle">
-            <input id="toggle-haptics" type="checkbox" checked />
-            <span>Haptics</span>
-          </label>
-          <label class="control toggle">
-            <input id="toggle-suggest" type="checkbox" checked />
-            <span>Suggest</span>
-          </label>
-          <label class="control toggle">
-            <input id="toggle-log" type="checkbox" />
-            <span>Log</span>
-          </label>
-          <label class="control">
-            <span>Size</span>
-            <input id="scale" type="range" min="0.7" max="1.8" step="0.05" value="1" />
-            <span id="scale-value">100%</span>
-          </label>
           <button id="clear" type="button" class="control button">Clear</button>
         </div>
       </main>

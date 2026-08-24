@@ -304,7 +304,7 @@ Web prototype (spec §7.4), zero dependencies, ES modules.
 
 ```
 npm start     # static server; prints a LAN URL to open on a phone
-npm test      # 98 unit tests: geometry, layout validation, gesture engine, suggestions
+npm test      # 111 unit tests: geometry, layout validation, gesture engine, suggestions
 node tools/audit-collisions.mjs neothais_layout.json neothais_layout_v2.json --strict
               # flick/chord collision audit; --strict fails on any shadowed placement
 ```
@@ -318,7 +318,9 @@ node tools/audit-collisions.mjs neothais_layout.json neothais_layout_v2.json --s
 | `src/engine.js` | tap / flick / chord state machine, DOM-free | §4, §5.2, §7.3 |
 | `src/renderer.js` | frosted arcs, glyphs, kinetic feedback, symbol wheel | §6 |
 | `src/predict.js` | word suggestions — offered, never applied automatically | departs from §1.5 |
+| `src/panels.js` | emoji picker and settings overlays | — |
 | `data/words-en.json` | bundled 5,000-word frequency list | — |
+| `data/emoji-en.json` | bundled 828 emoji in 11 categories | — |
 | `src/app.js` | pointer binding — the only platform-specific module | §7.4 |
 | `tools/audit-collisions.mjs` | flick/chord collision analysis | — |
 | `android/` | Android `InputMethodService` — the system keyboard | §7.4 |

@@ -27,7 +27,6 @@ import {
   toPolar,
   resolveZone,
   screenFlickDirection,
-  screenFlickAlignment,
   angleDelta,
   buildWheel,
   resolveWheelItem,
@@ -129,6 +128,10 @@ export class RTCInputProcessor {
       wheel: null,
       repeat: null,
       diag: null,
+      // When the thumb last actually moved. Holding still is what distinguishes a
+      // flick-and-hold from a sweep that happens to be passing through.
+      movedAt: t,
+      movedFrom: { x, y },
     };
     this.state = 'TRACKING';
 
@@ -162,6 +165,10 @@ export class RTCInputProcessor {
   /** @returns {Array<object>} events */
   onTouchMove(x, y, t) {
     if (!this.touch) return [];
+    if (Math.hypot(x - this.touch.movedFrom.x, y - this.touch.movedFrom.y) > 4) {
+      this.touch.movedAt = t;
+      this.touch.movedFrom = { x, y };
+    }
     this.touch.last = { x, y, t };
 
     if (this.state === 'WHEEL') {
@@ -211,13 +218,19 @@ export class RTCInputProcessor {
   }
 
   /**
-   * Arm auto-repeat for a flick that is being held (swipe up on H, then hold, to keep
-   * deleting).
+   * Arm auto-repeat for a flick that is being held — swipe on H and keep holding to carry on
+   * deleting.
    *
-   * Only commands listed in `repeatable_commands` repeat, and only on flicks whose
-   * direction is *radial* at that zone. Radial means the stroke cannot also be read as a
-   * sweep along the arc, so firing early — before touch-up, which is what makes repeat
-   * possible at all — can never steal a gesture from the chord classifier.
+   * The trigger is *stillness*, not direction: displacement past the flick threshold, and
+   * the thumb parked for `repeat_delay_ms`. That is what separates a hold from a sweep,
+   * which is continuously moving and so never satisfies it. An earlier version demanded the
+   * flick be radial at its zone, on the theory that only a radial flick could not be
+   * confused with a chord — but backspace's natural gesture is an *inward* swipe on H, which
+   * runs straight along the arc, so the one gesture people reach for was the one that would
+   * not repeat.
+   *
+   * The trade: pausing midway through a genuine chord sweep for a third of a second resolves
+   * as the repeat instead of the chord. A sweep does not normally pause.
    */
   #tryArmRepeat(t) {
     const touch = this.touch;
@@ -228,22 +241,18 @@ export class RTCInputProcessor {
     const dy = y - touch.y0;
     const dist = Math.hypot(dx, dy);
     if (dist <= this.s.flickThresholdPx) return null;
+    if (t - touch.movedAt < this.s.repeatDelayMs) return null;
 
     const dir = screenFlickDirection(dx, dy);
     const mapping = touch.zone.flicks[dir];
     if (!mapping || mapping.kind !== 'command') return null;
     if (!this.s.repeatableCommands.includes(mapping.name)) return null;
 
-    const mid = (touch.zone.a0 + touch.zone.a1) / 2;
-    if (screenFlickAlignment(mid, dir).tangential >= 0.7) return null;
-
-    touch.repeat = { name: mapping.name, dir, lastFire: t, interval: this.s.repeatIntervalMs };
+    touch.repeat = { name: mapping.name, dir, lastFire: t, interval: this.s.repeatIntervalMs, count: 0 };
     touch.consumed = true;
     this.state = 'REPEAT';
     touch.diag = { zone: touch.zone.id, kind: 'flick-hold', dir, dist: Math.round(dist) };
 
-    // The first one fires now, so a flick-and-hold feels immediate rather than waiting out
-    // the repeat delay. `repeat_delay_ms` then gates the second.
     return [...this.#runCommand(mapping.name), ev.repeat('start')];
   }
 
@@ -258,11 +267,9 @@ export class RTCInputProcessor {
     if (Math.hypot(dx, dy) <= this.s.flickThresholdPx * 0.6) return [];
     if (screenFlickDirection(dx, dy) !== touch.repeat.dir) return [];
 
-    const first = touch.repeat.count === undefined;
-    const wait = first ? this.s.repeatDelayMs : touch.repeat.interval;
-    if (t - touch.repeat.lastFire < wait) return [];
+    if (t - touch.repeat.lastFire < touch.repeat.interval) return [];
 
-    touch.repeat.count = (touch.repeat.count ?? 0) + 1;
+    touch.repeat.count += 1;
     touch.repeat.lastFire = t;
     // Accelerate, the way a held key does, so deleting a sentence is not a chore.
     touch.repeat.interval = Math.max(

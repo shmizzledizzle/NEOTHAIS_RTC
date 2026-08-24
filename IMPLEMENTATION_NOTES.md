@@ -3,7 +3,7 @@
 Everything the working prototype does differently from `README.md`, and why. The README is
 treated as the specification; this file is the engineering log against it.
 
-Each item is reproducible: the unit suite (`npm test`, 98 tests) encodes the resolved
+Each item is reproducible: the unit suite (`npm test`, 111 tests) encodes the resolved
 behaviour, and `node tools/audit-collisions.mjs --strict` re-derives the layout findings
 from geometry rather than from opinion.
 
@@ -178,7 +178,7 @@ zones are resolved by angle, per the JSON.
 
 ## Verified
 
-- `npm test` — 98 unit tests over `geometry.js`, `layout.js`, `engine.js`, `predict.js`:
+- `npm test` — 111 unit tests over `geometry.js`, `layout.js`, `engine.js`, `predict.js`:
   every gesture class, both layouts, the whole alphabet, held repeat and its acceleration,
   the rolling-thumb rule, and the failure modes above as regressions.
 - `node tools/audit-collisions.mjs` — layout reachability; exits non-zero on an
@@ -324,6 +324,66 @@ bottom edge, which is exactly what a thumb wants. At 220dp on a 384dp-wide scree
 keep their full 134px radius, clear the bottom by 31dp, and leave 49dp for suggestions. A
 test asserts all three, including that height is *not* what limits the radius — because when
 it is, the targets have silently shrunk and that is precisely how this went wrong before.
+
+## 17. The audit was too blunt, and it cost a working gesture
+
+Reported next: continuous backspace was missing. It was implemented — but the gesture people
+reach for is an *inward* swipe on H, per §4.3, and that slot had been emptied one round
+earlier as "shadowed".
+
+The audit was measuring the wrong thing. It asked "is there any chord leaving this zone in
+this arc direction?", and there is: `R1 → R4` (`"he"`). But R4 is three zones away. A short
+flick only ever grazes the *next* sector, so it can only be confused with a chord that ends
+there. A chord to a distant zone needs a long, deliberate sweep and is in no danger.
+
+Restricting the check to immediately-adjacent chords restores `R1` flick-left (backspace) and
+`R3` flick-right (`"th"`) — both of which had passing tests before I cleared them — while
+keeping the five genuine conflicts empty. V1's unreachable list correctly shrinks from four
+tokens to three.
+
+Two rounds in a row, the layout came out wrong because I trusted a coarse reading of my own
+tool: first by ignoring `shadowed`, then by over-applying it.
+
+## 18. Auto-repeat keyed on the wrong property
+
+Repeat originally armed only on flicks that are *radial* at their zone, reasoning that only
+those cannot be confused with a chord sweep. But backspace's natural gesture runs straight
+along the arc, so the one gesture anybody would try was precisely the one that could not
+repeat.
+
+The property that actually separates a hold from a sweep is **stillness**: displacement past
+the flick threshold, and the thumb parked for `repeat_delay_ms`. A sweep is continuously
+moving and can never satisfy it. Direction stops mattering, and repeat works on any
+repeatable command wherever it is mapped.
+
+The trade, now tested both ways: pausing midway through a genuine chord sweep for a third of
+a second resolves as the repeat rather than the chord. Sweeps do not normally pause.
+
+## 19. Emoji and settings are panels, not gestures
+
+Both were added by request, and both deliberately avoid the arcs.
+
+There is no spare gesture to spend. All 32 flick slots are accounted for, the tangential ones
+are unusable, and long-press already belongs to the symbol layer. More to the point, neither
+task wants a gesture: emoji is browse-and-pick, and settings are set once. They get buttons
+in the dead space between the two arcs, where no thumb sweep can reach them.
+
+- **Emoji**: 828 curated emoji in 11 categories, bundled, with a recently-used row that
+  builds itself from what you pick. Restricted to single codepoints and a handful of
+  well-known sequences — exotic ZWJ combinations render as tofu or as two unrelated glyphs
+  depending on the Android version.
+- **Settings**: letter size, hint mode, suggestions, haptics, frosted glass, reduced motion,
+  layout, gesture log, and — only when the host can apply it — keyboard height. It replaces
+  the browser demo's control strip entirely, because as a system keyboard there was no way to
+  reach any of those.
+
+Keyboard height belongs in there as an accessibility control, not a cosmetic one: the arcs
+are anchored near the bottom and capped by width, so height is the only lever that lifts them
+further off the bottom edge.
+
+The panels are pure DOM, which left them the one uncovered part of the keyboard. They are now
+tested against a small DOM stub in the same suite — cheaper than a browser, and it catches the
+empty-picker class of failure that a screenshot would have to be lucky to show.
 
 ## Android system keyboard
 

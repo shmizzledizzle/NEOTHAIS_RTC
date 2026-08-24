@@ -38,7 +38,7 @@ import androidx.webkit.WebViewClientCompat;
  *
  * The gesture engine is not reimplemented here. The whole input pipeline —
  * {@code geometry.js}, {@code layout.js}, {@code engine.js} — is the same code the web
- * prototype runs and the 98-test suite covers, loaded into a WebView from the app's own
+ * prototype runs and the 111-test suite covers, loaded into a WebView from the app's own
  * assets. This class is the platform shim the README's §7.4 anticipated: it owns the view,
  * and it turns engine output into {@link InputConnection} calls.
  *
@@ -84,7 +84,9 @@ public class NeothaisInputMethodService extends InputMethodService {
     private final Handler main = new Handler(Looper.getMainLooper());
     private WebView webView;
     private TextView status;
+    private FrameLayout container;
     private boolean pageReady;
+    private float heightDp = KEYBOARD_HEIGHT_DP;
 
     @Override
     public View onCreateInputView() {
@@ -94,7 +96,7 @@ public class NeothaisInputMethodService extends InputMethodService {
 
         int height = Math.round(KEYBOARD_HEIGHT_DP * getResources().getDisplayMetrics().density);
 
-        FrameLayout container = new FrameLayout(this);
+        container = new FrameLayout(this);
         container.setBackgroundColor(0xFF05070C);
         // InputMethodService.setInputView() discards whatever LayoutParams it is handed and
         // re-adds the view as MATCH_PARENT x WRAP_CONTENT. So the height has to come from the
@@ -384,6 +386,31 @@ public class NeothaisInputMethodService extends InputMethodService {
                 } catch (Exception e) {
                     Log.d(TAG, "vibrate failed: " + e.getMessage());
                 }
+            });
+        }
+
+        /**
+         * Resize the keyboard from its own settings panel.
+         *
+         * Height is an accessibility control as much as a cosmetic one: the arcs are anchored
+         * near the bottom, so a taller surface lifts them further off the bottom edge. Only
+         * the host can do this, which is why the setting is hidden in the browser.
+         */
+        @JavascriptInterface
+        public void setKeyboardHeight(final float dp) {
+            if (dp < 150f || dp > 340f) return;
+            main.post(() -> {
+                if (container == null || webView == null || Math.abs(dp - heightDp) < 0.5f) return;
+                heightDp = dp;
+                int px = Math.round(dp * getResources().getDisplayMetrics().density);
+                container.setMinimumHeight(px);
+                for (View child : new View[] { webView, status }) {
+                    if (child == null) continue;
+                    ViewGroup.LayoutParams lp = child.getLayoutParams();
+                    lp.height = px;
+                    child.setLayoutParams(lp);
+                }
+                container.requestLayout();
             });
         }
 

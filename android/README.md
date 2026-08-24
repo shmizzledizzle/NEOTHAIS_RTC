@@ -2,7 +2,7 @@
 
 An `InputMethodService` that hosts the web prototype in a WebView and turns its output
 into `InputConnection` calls. The gesture engine is not reimplemented: `geometry.js`,
-`layout.js` and `engine.js` are the same files the browser demo runs and the 98-test suite
+`layout.js` and `engine.js` are the same files the browser demo runs and the 111-test suite
 covers, staged into the APK's assets at build time from the repo root. There is one source
 of truth for the input logic.
 
@@ -44,6 +44,12 @@ Same gestures as the web prototype:
 | flick down / up / right on H | space / backspace / enter |
 | flick up on H and keep holding | delete repeatedly, accelerating |
 | tap a suggestion chip | swap the typed prefix for that word |
+| swipe on H and keep holding | delete repeatedly, accelerating — works on the inward swipe too |
+
+The three buttons between the arcs open the emoji picker, the settings panel, and the system
+keyboard switcher. Settings covers letter size, hint density, suggestions, haptics, reduced
+motion, keyboard height and layout; it is reachable from the keyboard itself because as a
+system keyboard there is nowhere else to put it.
 
 Suggestions appear in the strip above the arcs and are only ever applied by tapping one —
 space and enter never substitute anything. The word list is bundled, and the app has no
