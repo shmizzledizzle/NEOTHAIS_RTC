@@ -98,7 +98,7 @@ export class RTCInputProcessor {
 
     // A sticky wheel (opened by a PUNCT/NUM_LAYER flick) claims the next touch outright.
     if (this.stickyWheel) {
-      this.touch = { x0: x, y0: y, t0: t, last: { x, y, t }, wheel: this.stickyWheel, zone: null, arc: null, path: [] };
+      this.touch = this.#beginTouch(x, y, t, { wheel: this.stickyWheel });
       this.state = 'WHEEL';
       const preview = resolveWheelItem(x, y, this.stickyWheel);
       return [ev.wheel('preview', this.stickyWheel, preview)];
@@ -112,27 +112,7 @@ export class RTCInputProcessor {
     }
 
     const { zone, arc, polar } = hit;
-
-    this.touch = {
-      x0: x,
-      y0: y,
-      t0: t,
-      polar0: polar,
-      zone,
-      arc,
-      last: { x, y, t },
-      // Each node records where and when the thumb entered that zone; the terminal flick
-      // is measured from the final node's entry point, not from touch-down.
-      path: [{ zone, t, x, y }],
-      consumed: false,
-      wheel: null,
-      repeat: null,
-      diag: null,
-      // When the thumb last actually moved. Holding still is what distinguishes a
-      // flick-and-hold from a sweep that happens to be passing through.
-      movedAt: t,
-      movedFrom: { x, y },
-    };
+    this.touch = this.#beginTouch(x, y, t, { zone, arc, polar });
     this.state = 'TRACKING';
 
     // Double-tap on any zone = SHIFT_NEXT (spec §4.3), off by default.
@@ -160,6 +140,37 @@ export class RTCInputProcessor {
     events.push(ev.zone('enter', zone.id));
     events.push(ev.haptic('light'));
     return events;
+  }
+
+  /**
+   * Every field a live touch can have, always present.
+   *
+   * There were two of these once — one for a zone press and a shorter one for a touch that
+   * lands on an already-open symbol wheel — and the short one was missing `movedFrom`. The
+   * first drag across the wheel then threw on `movedFrom.x`, so opening the punctuation or
+   * number layer and moving a finger crashed the keyboard. One shape, one place.
+   */
+  #beginTouch(x, y, t, { zone = null, arc = null, polar = null, wheel = null }) {
+    return {
+      x0: x,
+      y0: y,
+      t0: t,
+      polar0: polar,
+      zone,
+      arc,
+      wheel,
+      last: { x, y, t },
+      // Each node records where and when the thumb entered that zone, so a chord can be
+      // measured from the boundary rather than from touch-down.
+      path: zone ? [{ zone, t, x, y }] : [],
+      consumed: false,
+      repeat: null,
+      diag: null,
+      // When the thumb last actually moved. Holding still is what separates a
+      // flick-and-hold from a sweep that happens to be passing through.
+      movedAt: t,
+      movedFrom: { x, y },
+    };
   }
 
   /** @returns {Array<object>} events */

@@ -38,7 +38,7 @@ import androidx.webkit.WebViewClientCompat;
  *
  * The gesture engine is not reimplemented here. The whole input pipeline —
  * {@code geometry.js}, {@code layout.js}, {@code engine.js} — is the same code the web
- * prototype runs and the 111-test suite covers, loaded into a WebView from the app's own
+ * prototype runs and the 115-test suite covers, loaded into a WebView from the app's own
  * assets. This class is the platform shim the README's §7.4 anticipated: it owns the view,
  * and it turns engine output into {@link InputConnection} calls.
  *

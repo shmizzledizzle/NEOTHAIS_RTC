@@ -3,7 +3,7 @@
 Everything the working prototype does differently from `README.md`, and why. The README is
 treated as the specification; this file is the engineering log against it.
 
-Each item is reproducible: the unit suite (`npm test`, 111 tests) encodes the resolved
+Each item is reproducible: the unit suite (`npm test`, 115 tests) encodes the resolved
 behaviour, and `node tools/audit-collisions.mjs --strict` re-derives the layout findings
 from geometry rather than from opinion.
 
@@ -178,7 +178,7 @@ zones are resolved by angle, per the JSON.
 
 ## Verified
 
-- `npm test` — 111 unit tests over `geometry.js`, `layout.js`, `engine.js`, `predict.js`:
+- `npm test` — 115 unit tests over `geometry.js`, `layout.js`, `engine.js`, `predict.js`:
   every gesture class, both layouts, the whole alphabet, held repeat and its acceleration,
   the rolling-thumb rule, and the failure modes above as regressions.
 - `node tools/audit-collisions.mjs` — layout reachability; exits non-zero on an
@@ -384,6 +384,25 @@ further off the bottom edge.
 The panels are pure DOM, which left them the one uncovered part of the keyboard. They are now
 tested against a small DOM stub in the same suite — cheaper than a browser, and it catches the
 empty-picker class of failure that a screenshot would have to be lucky to show.
+
+## 20. Two constructors for one record
+
+`Uncaught TypeError: Cannot read properties of undefined (reading 'x')` on the first drag
+across the punctuation or number wheel.
+
+A live touch is described by one object, and it was being built in two places: a full record
+for a press that lands on a zone, and a shorter one for a press that lands on an
+already-open symbol wheel. When held-repeat added `movedFrom` to track where the thumb last
+moved, only the first got it. `onTouchMove` reads `movedFrom.x` on every sample, so opening
+a symbol layer and moving a finger threw immediately — a whole layer of the keyboard, dead.
+
+Both paths now go through one factory, so the shape cannot diverge again, and a test asserts
+the two records carry identical fields. Reintroducing the old short record makes four tests
+fail, which is the only evidence that a regression test is worth anything.
+
+Worth noting where this came from: the wheel path was written before repeat existed, and
+adding a field to a struct is exactly the change that looks local and is not. A single
+constructor would have made it local.
 
 ## Android system keyboard
 

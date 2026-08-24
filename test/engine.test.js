@@ -609,3 +609,83 @@ test('sliding back toward the start pauses the repeat', () => {
   for (let t = 120; t <= 1600; t += 20) after.push(...p.poll(t));
   assert.deepEqual(commands(after), [], 'no deletes while parked at the origin');
 });
+
+// ------------------------------------------------------------------ symbol layers
+
+/** Screen point of a wheel item, mirroring what the renderer draws. */
+function wheelPoint(wheel, ring, index) {
+  const g = wheel.rings[ring];
+  const step = wheel.span / g.items.length;
+  return fromPolar(
+    (g.rInner + g.rOuter) / 2,
+    wheel.baseAngle - wheel.span / 2 + step * (index + 0.5),
+    wheel.center,
+  );
+}
+
+test('dragging across an open symbol wheel does not throw', () => {
+  // The crash this covers: the touch record for a press landing on an already-open wheel
+  // was built separately from the one for a zone press, and was missing the field that
+  // tracks when the thumb last moved. Opening punctuation and moving a finger threw
+  // "Cannot read properties of undefined (reading 'x')".
+  const { p, arcs } = processor();
+  flick(p, arcs, 'R3', 'down'); // PUNCT
+  const wheel = p.stickyWheel;
+  assert.ok(wheel, 'the punctuation layer should be open');
+
+  const target = wheelPoint(wheel, wheel.rings.length - 1, 0);
+  p.onTouchDown(wheel.center.x, wheel.center.y, 2000);
+  // The drag is the part that used to crash.
+  p.onTouchMove(wheel.center.x + 10, wheel.center.y + 10, 2020);
+  p.onTouchMove(target.x, target.y, 2060);
+  const events = p.onTouchUp(target.x, target.y, 2090);
+  assert.equal(committed(events), wheel.rings[wheel.rings.length - 1].items[0]);
+});
+
+test('the same holds for the number layer', () => {
+  const { p, arcs } = processor();
+  flick(p, arcs, 'L4', 'left'); // NUM_LAYER
+  const wheel = p.stickyWheel;
+  assert.ok(wheel);
+  const ring = wheel.rings.length - 1;
+  const seven = wheel.rings[ring].items.indexOf('7');
+  const target = wheelPoint(wheel, ring, seven);
+  p.onTouchDown(wheel.center.x, wheel.center.y, 3000);
+  p.onTouchMove(target.x, target.y, 3040);
+  assert.equal(committed(p.onTouchUp(target.x, target.y, 3080)), '7');
+});
+
+test('sliding between wheel items previews each one', () => {
+  const { p, arcs } = processor();
+  flick(p, arcs, 'L4', 'left');
+  const wheel = p.stickyWheel;
+  const ring = wheel.rings.length - 1;
+  p.onTouchDown(wheel.center.x, wheel.center.y, 4000);
+
+  const seen = [];
+  for (let i = 0; i < wheel.rings[ring].items.length; i += 1) {
+    const at = wheelPoint(wheel, ring, i);
+    for (const e of p.onTouchMove(at.x, at.y, 4010 + i * 10)) {
+      if (e.type === 'wheel' && e.phase === 'preview' && e.preview) seen.push(e.preview.item);
+    }
+  }
+  assert.deepEqual(seen, wheel.rings[ring].items, 'every item should highlight as it is crossed');
+});
+
+test('a touch on a wheel and one on a zone carry the same fields', () => {
+  // Guards the shape itself: the crash came from two records built in two places.
+  const { p, arcs } = processor();
+  const pt = pointIn(arcs, 'R3');
+  p.onTouchDown(pt.x, pt.y, 0);
+  const fromZone = Object.keys(p.touch).sort();
+  p.onTouchUp(pt.x, pt.y, 40);
+
+  p.reset();
+  p.setViewport({ w: 390, h: 780 });
+  p.setArcs(arcs);
+  flick(p, arcs, 'L4', 'left', { t0: 1000 });
+  p.onTouchDown(p.stickyWheel.center.x, p.stickyWheel.center.y, 2000);
+  const fromWheel = Object.keys(p.touch).sort();
+
+  assert.deepEqual(fromWheel, fromZone);
+});
