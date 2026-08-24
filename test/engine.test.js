@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { fromPolar } from '../src/geometry.js';
-import { FLICK_DIRECTIONS } from '../src/layout.js';
+import { FLICK_DIRECTIONS, SENSITIVITY } from '../src/layout.js';
 import { auditCollisions } from '../tools/audit-collisions.mjs';
 import { processor, pointIn, stroke, committed, commands, modifiers, drag, arcOf, V1 } from './helpers.js';
 
@@ -209,11 +209,17 @@ test('a sweep with no matching chord degrades to its net-direction flick', () =>
   assert.equal(committed(chord(p, arcs, 'L2', 'L1', { ms: 90 })), 'p', 'L2 flick-down');
 });
 
-test('a slow unmatched sweep is a tap, not a flick', () => {
-  // The same stroke drawn slowly is a thumb rolling on a key, and typing the key it
-  // started on is the least surprising reading. This is the rule that stops ordinary
-  // taps from being mistaken for flicks on a real touchscreen.
+test('an unmatched sweep reads as its flick at ordinary speed', () => {
+  // Reported from the phone: swiping left on O for "b" kept typing "o". A 40px swipe was
+  // being read as a tap unless thrown in under 180ms, which is a flick-flick, not a swipe.
   const { p, arcs } = processor();
+  assert.equal(committed(chord(p, arcs, 'L2', 'L1', { ms: 400 })), 'p', 'L2 flick-down');
+});
+
+test('the precise preset restores the stricter reading', () => {
+  // Which of the two is right depends on the hand, so it is a setting rather than a guess.
+  const { p, arcs } = processor();
+  p.setSensitivity(SENSITIVITY.precise);
   assert.equal(committed(chord(p, arcs, 'L2', 'L1', { ms: 400 })), 'o');
 });
 
@@ -438,20 +444,43 @@ test('typing a full word end to end', () => {
 
 // ------------------------------------------------------------------ rolling thumb vs flick
 
-test('a slow short drift off a zone is a tap, not a flick', () => {
-  // The failure this rule exists to stop: on a phone a plain tap pivots the thumb 25-35px,
-  // which clears the spec's 24px threshold, so distance alone turns taps into flicks.
+test('a rolling thumb stays a tap however fast it rolls', () => {
+  // The failure this exists to stop: a plain tap pivots the thumb 25-30px on a phone. Speed
+  // cannot be the guard — a tap is *quick*, so a roll during one is faster than a slow
+  // deliberate swipe. Distance is what separates them.
   const { p, arcs } = processor();
   const pt = pointIn(arcs, 'R1');
-  const slow = drag(pt, { x: pt.x, y: pt.y - 40 }, { ms: 400, steps: 10 });
-  assert.equal(committed(stroke(p, slow)), 'h', 'expected the tap, not BACKSPACE');
+  for (const ms of [90, 200, 400]) {
+    p.reset();
+    p.setArcs(arcs);
+    const roll = drag(pt, { x: pt.x, y: pt.y - 28 }, { ms, steps: 8 });
+    assert.equal(committed(stroke(p, roll)), 'h', `28px roll over ${ms}ms should tap`);
+  }
 });
 
-test('the same displacement done quickly is a flick', () => {
+test('a deliberate swipe is a flick at any ordinary speed', () => {
   const { p, arcs } = processor();
   const pt = pointIn(arcs, 'R1');
-  const quick = drag(pt, { x: pt.x, y: pt.y - 40 }, { ms: 90, steps: 6 });
-  assert.deepEqual(commands(stroke(p, quick)), ['BACKSPACE']);
+  for (const ms of [90, 250, 400]) {
+    p.reset();
+    p.setArcs(arcs);
+    const swipe = drag(pt, { x: pt.x, y: pt.y - 42 }, { ms, steps: 8 });
+    assert.deepEqual(commands(stroke(p, swipe)), ['BACKSPACE'], `42px swipe over ${ms}ms`);
+  }
+});
+
+test('sensitivity presets move the line between tap and swipe', () => {
+  const { p, arcs } = processor();
+  const pt = pointIn(arcs, 'R1');
+  const swipe = () => drag(pt, { x: pt.x, y: pt.y - 34 }, { ms: 300, steps: 8 });
+
+  p.setSensitivity(SENSITIVITY.easy);
+  assert.deepEqual(commands(stroke(p, swipe())), ['BACKSPACE'], 'easy: 34px registers');
+
+  p.reset();
+  p.setArcs(arcs);
+  p.setSensitivity(SENSITIVITY.precise);
+  assert.equal(committed(stroke(p, swipe())), 'h', 'precise: 34px is a tap');
 });
 
 test('a decisively long drag is a flick however slowly it is drawn', () => {

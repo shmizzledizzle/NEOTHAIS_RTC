@@ -15,6 +15,7 @@ import {
   sectorCentroid,
   hintPosition,
   hintSpread,
+  zoneVisual,
 } from '../src/geometry.js';
 import { layout, arcsFor, arcOf, pointIn, VIEWPORT } from './helpers.js';
 
@@ -172,10 +173,10 @@ test('wheel is clamped to stay on the surface', () => {
 
 // ------------------------------------------------------------------ hint placement
 
-test('a flick hint never strays into a neighbouring zone', () => {
+test('with every hint shown, none strays into a neighbouring zone', () => {
   // The failure this guards: with one spread for all four directions, L4's rightward hint
   // ("x") and L3's leftward hint ("z") both landed on the boundary between them, unreadable
-  // and ambiguous to tap. Every hint must stay inside the sector it describes.
+  // and ambiguous. When all 32 are on screen each must stay inside the sector it describes.
   const model = layout();
   const arcs = arcsFor(model);
   const strays = [];
@@ -184,7 +185,7 @@ test('a flick hint never strays into a neighbouring zone', () => {
     for (const zone of arc.zones) {
       for (const dir of ['up', 'right', 'down', 'left']) {
         if (!zone.flicks[dir]) continue;
-        const at = hintPosition(arc, zone, dir);
+        const at = hintPosition(arc, zone, dir, 1, { confined: true });
         const hit = resolveZone(at.x, at.y, arcs, { mode: 'strict' });
         if (!hit || hit.zone.id !== zone.id) {
           strays.push(`${zone.id} ${dir} -> ${hit ? hit.zone.id : 'off-arc'}`);
@@ -195,34 +196,81 @@ test('a flick hint never strays into a neighbouring zone', () => {
   assert.deepEqual(strays, []);
 });
 
-test('hints stay clear of the primary glyph they sit around', () => {
+test('showing one zone at a time puts its hints in an even ring', () => {
+  // This is the arrangement that makes a hint's position mean its gesture: four letters
+  // equidistant from the primary, each in the exact screen direction you swipe. Confined
+  // inside a 20-degree wedge the sideways slots are barely 12px out, which cannot be made
+  // to read next to a 25px primary letter — so the even ring is only possible when one
+  // zone's hints have the surface to themselves.
   const model = layout();
   const arcs = arcsFor(model);
-  const tooClose = [];
   for (const arc of arcs) {
     for (const zone of arc.zones) {
-      const centre = sectorCentroid(arc.origin, arc.rMin, arc.rMax, zone.a0, zone.a1);
-      for (const dir of ['up', 'right', 'down', 'left']) {
-        if (!zone.flicks[dir]) continue;
-        const at = hintPosition(arc, zone, dir);
-        const gap = Math.hypot(at.x - centre.x, at.y - centre.y);
-        if (gap < 12) tooClose.push(`${zone.id} ${dir} only ${gap.toFixed(1)}px out`);
-      }
+      const spreads = ['up', 'right', 'down', 'left']
+        .filter((d) => zone.flicks[d])
+        .map((d) => hintSpread(arc, zone, d, 1, { confined: false }));
+      const spread = new Set(spreads.map((v) => v.toFixed(3)));
+      assert.equal(spread.size, 1, `${zone.id} ring is uneven: ${spreads.join(', ')}`);
+      assert.ok(spreads[0] >= 18, `${zone.id} ring is too tight at ${spreads[0].toFixed(1)}px`);
     }
   }
-  assert.deepEqual(tooClose, []);
 });
 
-test('a bigger letter scale pushes hints out, not off the zone', () => {
+test('hints clear the primary glyph in whichever mode is showing', () => {
+  const model = layout();
+  const arcs = arcsFor(model);
+  const band = arcs[0].band;
+  // The renderer trades glyph size against hint density: all-at-once shrinks the primary.
+  const cases = [
+    { confined: false, glyph: band * 0.38, floor: 18 },
+    { confined: true, glyph: band * 0.29, floor: 11 },
+  ];
+  for (const { confined, glyph, floor } of cases) {
+    const tooClose = [];
+    for (const arc of arcs) {
+      for (const zone of arc.zones) {
+        const v = zoneVisual(arc, zone);
+        const centre = sectorCentroid(arc.origin, v.rMin, v.rMax, v.a0, v.a1);
+        for (const dir of ['up', 'right', 'down', 'left']) {
+          if (!zone.flicks[dir]) continue;
+          const at = hintPosition(arc, zone, dir, 1, { confined });
+          const gap = Math.hypot(at.x - centre.x, at.y - centre.y);
+          if (gap < floor) tooClose.push(`${zone.id} ${dir} ${gap.toFixed(1)}px`);
+        }
+      }
+    }
+    assert.deepEqual(tooClose, [], `confined=${confined} (glyph ~${glyph.toFixed(0)}px)`);
+  }
+});
+
+test('a bigger letter scale pushes hints out', () => {
   const model = layout();
   const arcs = arcsFor(model);
   const arc = arcs[0];
   const zone = arc.zones[1];
-  const small = hintSpread(arc, zone, 'up', 1);
-  const large = hintSpread(arc, zone, 'up', 1.5);
-  assert.ok(large > small, 'scaling should move hints outward');
-  // Sideways room is far tighter than upward room, which is the whole point of the split.
-  assert.ok(hintSpread(arc, zone, 'right', 1) < hintSpread(arc, zone, 'up', 1));
+  assert.ok(hintSpread(arc, zone, 'up', 1.5) > hintSpread(arc, zone, 'up', 1));
+  // Confined, sideways room is far tighter than upward room — the reason for the split.
+  assert.ok(
+    hintSpread(arc, zone, 'right', 1, { confined: true })
+      < hintSpread(arc, zone, 'up', 1, { confined: true }),
+  );
+});
+
+test('the drawn wedge is narrower than the touch target', () => {
+  // The gutter is cosmetic on purpose: letters need separating, accuracy does not need
+  // sacrificing, so hit testing still covers the full sector.
+  const model = layout();
+  const arcs = arcsFor(model);
+  for (const arc of arcs) {
+    for (const zone of arc.zones) {
+      const v = zoneVisual(arc, zone);
+      assert.ok(v.a0 > zone.a0 && v.a1 < zone.a1, `${zone.id} has no gutter`);
+      assert.ok(v.rMin > arc.rMin && v.rMax < arc.rMax, `${zone.id} has no radial inset`);
+      // The touch target is unchanged: the centre still resolves, and so do the edges.
+      const nearEdge = fromPolar((arc.rMin + arc.rMax) / 2, zone.a0 + 0.4, arc.origin);
+      assert.equal(resolveZone(nearEdge.x, nearEdge.y, arcs, { mode: 'strict' })?.zone.id, zone.id);
+    }
+  }
 });
 
 test('the system keyboard surface leaves room above the arcs for suggestions', () => {

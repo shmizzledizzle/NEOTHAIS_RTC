@@ -57,6 +57,17 @@ export class RTCInputProcessor {
     this.reset();
   }
 
+  /**
+   * Change how readily a swipe counts as a flick. See `SENSITIVITY` in layout.js for why
+   * this is a setting and not a constant.
+   */
+  setSensitivity(preset) {
+    if (!preset) return;
+    for (const key of ['flickThresholdPx', 'flickCertainPx', 'flickMinVelocity']) {
+      if (preset[key] !== undefined) this.s[key] = preset[key];
+    }
+  }
+
   /** Install the current pixel geometry. Call on load and on every resize. */
   setArcs(arcs) {
     this.arcs = arcs;

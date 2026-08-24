@@ -448,6 +448,10 @@ body.show-log .gesture-log {
 .rtc-sector {
   stroke: var(--hairline);
   stroke-width: 1;
+  /* Round joins take the points off the wedge corners; the gutter between wedges comes
+     from the geometry, not from here. */
+  stroke-linejoin: round;
+  stroke-linecap: round;
   transition: opacity 130ms ease;
 }
 
@@ -460,6 +464,8 @@ body.show-log .gesture-log {
   fill: rgba(125, 233, 255, 0.14);
   stroke: rgba(125, 233, 255, 0.55);
   stroke-width: 1.25;
+  stroke-linejoin: round;
+  stroke-linecap: round;
   opacity: 0;
   transition: opacity 90ms ease;
 }

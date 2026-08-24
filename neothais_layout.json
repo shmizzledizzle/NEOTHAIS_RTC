@@ -11,15 +11,18 @@
     "outer_radius_frac": 0.38,
     "radius_mode": "fraction",
 
-    "flick_threshold_px": 30.0,
-    "flick_certain_px": 55.0,
-    "flick_min_velocity": 0.22,
+    "flick_threshold_px": 32.0,
+    "flick_certain_px": 44.0,
+    "flick_min_velocity": 0.08,
     "tap_timeout_ms": 150,
 
     "chord_timeout_ms": 280,
     "long_press_ms": 350,
     "double_tap_ms": 280,
     "flick_timeout_ms": 0,
+
+    "zone_gap_deg": 2.6,
+    "zone_inset_px": 2.0,
 
     "chord_radial_drift_frac": 0.3,
     "chord_angular_frac": 0.8,

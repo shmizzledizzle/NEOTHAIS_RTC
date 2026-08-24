@@ -22,6 +22,7 @@ import {
   computeArcs,
   wheelItemPosition,
   hintPosition,
+  zoneVisual,
 } from './geometry.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -130,7 +131,10 @@ export class Renderer {
    */
   #applyTypeScale() {
     const band = this.arcs.length ? this.arcs[0].band : 60;
-    const glyph = clamp(band * 0.34, 16, 38) * this.scale;
+    // Showing all 32 hints at once means the primary has to give up room; showing one
+    // zone's four means it does not.
+    const glyphFrac = this.hintMode === 'all' ? 0.29 : 0.38;
+    const glyph = clamp(band * glyphFrac, 15, 38) * this.scale;
     const hint = clamp(band * 0.22, 11, 24) * this.scale;
     this.root.style.setProperty('--rtc-glyph-size', `${glyph.toFixed(1)}px`);
     this.root.style.setProperty('--rtc-hint-size', `${hint.toFixed(1)}px`);
@@ -182,7 +186,9 @@ export class Renderer {
 
     for (const arc of this.arcs) {
       for (const zone of arc.zones) {
-        const d = sectorPath(arc.origin, arc.rMin, arc.rMax, zone.a0, zone.a1);
+        // Drawn narrower than it is touched, so each key reads as its own.
+        const v = zoneVisual(arc, zone);
+        const d = sectorPath(arc.origin, v.rMin, v.rMax, v.a0, v.a1);
         const sector = svg('path', {
           class: 'rtc-sector',
           d,
@@ -191,7 +197,7 @@ export class Renderer {
         });
         sectors.append(sector);
 
-        const c = sectorCentroid(arc.origin, arc.rMin, arc.rMax, zone.a0, zone.a1);
+        const c = sectorCentroid(arc.origin, v.rMin, v.rMax, v.a0, v.a1);
         const glyph = svg('text', {
           class: 'rtc-glyph',
           x: c.x,
@@ -207,7 +213,9 @@ export class Renderer {
           if (!mapping) continue;
           // Placement is geometry, not styling — see geometry.hintSpread for why it is
           // budgeted per direction rather than shared.
-          const at = hintPosition(arc, zone, dir, this.scale);
+          const at = hintPosition(arc, zone, dir, this.scale, {
+            confined: this.hintMode === 'all',
+          });
           const hint = svg('text', {
             class: 'rtc-hint',
             x: at.x,
@@ -244,9 +252,10 @@ export class Renderer {
       return;
     }
     const { arc, zone } = node;
+    const v = zoneVisual(arc, zone);
     this.activeHighlight.setAttribute(
       'd',
-      sectorPath(arc.origin, arc.rMin * 1.05, arc.rMax * 1.05, zone.a0, zone.a1),
+      sectorPath(arc.origin, v.rMin * 1.04, v.rMax * 1.04, v.a0, v.a1),
     );
     this.activeHighlight.classList.add('is-visible');
   }
@@ -396,9 +405,13 @@ export class Renderer {
    * @param {'all'|'active'|'off'} mode
    */
   setHintMode(mode) {
+    const changed = this.hintMode !== mode;
     this.hintMode = mode;
     this.root.classList.toggle('rtc-hints-off', mode === 'off');
     this.root.classList.toggle('rtc-hints-active', mode === 'active');
+    // Mode changes where the hints go, not just whether they show: showing one zone's set
+    // at a time frees them from the wedge boundary.
+    if (changed && this.layout) this.resize();
   }
 
   setFrostEnabled(enabled) {

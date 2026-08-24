@@ -3,7 +3,7 @@
 Everything the working prototype does differently from `README.md`, and why. The README is
 treated as the specification; this file is the engineering log against it.
 
-Each item is reproducible: the unit suite (`npm test`, 115 tests) encodes the resolved
+Each item is reproducible: the unit suite (`npm test`, 119 tests) encodes the resolved
 behaviour, and `node tools/audit-collisions.mjs --strict` re-derives the layout findings
 from geometry rather than from opinion.
 
@@ -178,7 +178,7 @@ zones are resolved by angle, per the JSON.
 
 ## Verified
 
-- `npm test` — 115 unit tests over `geometry.js`, `layout.js`, `engine.js`, `predict.js`:
+- `npm test` — 119 unit tests over `geometry.js`, `layout.js`, `engine.js`, `predict.js`:
   every gesture class, both layouts, the whole alphabet, held repeat and its acceleration,
   the rolling-thumb rule, and the failure modes above as regressions.
 - `node tools/audit-collisions.mjs` — layout reachability; exits non-zero on an
@@ -403,6 +403,66 @@ fail, which is the only evidence that a regression test is worth anything.
 Worth noting where this came from: the wheel path was written before repeat existed, and
 adding a field to a struct is exactly the change that looks local and is not. A single
 constructor would have made it local.
+
+## 21. Speed was never the right discriminator
+
+Reported: "swiping directly left on O to get b still gives o."
+
+The hint was not misplaced — the classifier was wrong. Tabulating the decision showed a
+**40px leftward swipe reading as a tap at any speed slower than 200ms**. To get `b` you had
+to cover 40px in under 180ms, which is a flick-flick, not a swipe.
+
+The reasoning behind that gate was backwards. It was introduced to stop a rolling thumb
+during a tap being read as a flick, on the assumption that a roll is slow and a flick is
+fast. The opposite is true: **a tap is quick**, so a thumb rolling 30px during one moves at
+0.25px/ms — faster than a deliberate 50px swipe taken at leisure. Velocity does not separate
+the two at all.
+
+Distance does. A roll is 25–30px; a swipe is 40px and up. So the threshold does the work, the
+velocity term is a weak tie-breaker in the narrow band just above it, and where the line sits
+is a genuine trade rather than a fact:
+
+| preset | threshold | decisive | min speed |
+| :--- | :--- | :--- | :--- |
+| Easy · swipes win | 26px | 30px | — |
+| **Balanced** (default) | 32px | 44px | 0.08px/ms |
+| Precise · taps win | 38px | 50px | 0.15px/ms |
+
+It is a setting in the panel, because which end of that trade suits a hand is not something
+to guess at. The tests now assert the contract from both directions: a 28px roll stays a tap
+at 90ms, 200ms and 400ms, and a 42px swipe is a flick at all three.
+
+Second time in this file the fix was "the layout JSON pinned the old value and overrode the
+new default". Both layouts spell the tuning out, and it has to be edited in both places.
+
+## 22. A gutter between the wedges, and where hints can actually go
+
+Also reported: the arcs are so sharp that the primary letters sit flush against each other,
+leaving nowhere to arrange each zone's flick letters around it.
+
+Zones tile the arc exactly, which is right for hit testing and wrong for reading. There is
+now a 2.6° gutter and a 2px radial inset in the *drawn* wedge, with rounded joins.
+**Hit testing still covers the full sector**, so the separation costs no accuracy — a test
+asserts both halves of that.
+
+The harder half is the hints. Measuring the room inside one 20°×61px wedge:
+
+```
+zone  drawn width   up     right  down   left
+L2    19.9deg       22.3   18.5   14.9   13.6      (px from the centre)
+L4    19.9deg       20.3   11.7   20.3   11.9
+primary glyph 24.8px, hint 14.4px
+```
+
+Sideways there are 12px to play with, against a 25px primary letter. Four legible hints
+around a legible primary **do not fit**, and no tuning changes that — the arcs are already
+capped at their maximum radius so the pair cannot overlap.
+
+So the ring the request describes is only possible when one zone's hints have the surface to
+themselves. `Active zone only` is now the default: it frees the hints from the wedge boundary
+and places all four at an even 26px in true screen-cardinal directions, so a hint's position
+*is* its gesture. `All at once` stays available for learning the map and shrinks the primary
+to 0.29 of the band to make room; a test holds each mode to its own clearance.
 
 ## Android system keyboard
 

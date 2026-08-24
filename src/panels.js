@@ -237,8 +237,11 @@ export class SettingsPanel {
       this.#row('Letter size', 'Primary letters and flick hints', this.#slider('scale', {
         min: 0.7, max: 1.8, step: 0.05, format: (v) => `${Math.round(v * 100)}%`,
       })),
-      this.#row('Flick hints', 'Active only keeps the arcs readable', this.#select('hints', [
-        ['all', 'All'], ['active', 'Active only'], ['off', 'Off'],
+      this.#row('Flick hints', 'Active only gives each ring room to read', this.#select('hints', [
+        ['active', 'Active zone only'], ['all', 'All at once'], ['off', 'Off'],
+      ])),
+      this.#row('Swipe sensitivity', 'How readily a swipe beats a tap', this.#select('sensitivity', [
+        ['easy', 'Easy · swipes win'], ['balanced', 'Balanced'], ['precise', 'Precise · taps win'],
       ])),
       this.#row('Suggestions', 'Offered, never applied on their own', this.#toggle('suggest')),
       this.#row('Haptics', 'Buzz on each keystroke', this.#toggle('haptics')),

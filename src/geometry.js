@@ -115,6 +115,11 @@ export function computeArcs(viewport, settings, zones) {
       // How far the finger may drift radially and still count as travelling *along*
       // the arc rather than flicking off it (spec §4.2 vs §4.1 disambiguation).
       chordDrift: band * settings.chordRadialDriftFrac,
+      // Drawn geometry only. Hit testing uses the full sector, so the gutter costs no
+      // accuracy — it exists so each primary letter reads as its own key with its own
+      // ring of flick hints, rather than running flush into its neighbour.
+      gapDeg: settings.zoneGapDeg,
+      insetPx: settings.zoneInsetPx,
       hit: {
         rMin: rMin * settings.hitSlopInnerFrac,
         rMax: rMax * settings.hitSlopOuterFrac,
@@ -221,6 +226,27 @@ export function sectorPath(origin, rMin, rMax, a0, a1) {
   ].join(' ');
 }
 
+/**
+ * The wedge as *drawn*, inset from the wedge as *touched*.
+ *
+ * Zones tile the arc exactly, which is right for hit testing and wrong for reading: with no
+ * gutter the primary letters sit flush against each other and each zone's flick hints crowd
+ * the boundary, so they look like they belong to whichever neighbour they are nearest.
+ */
+export function zoneVisual(arc, zone) {
+  const gap = (arc.gapDeg ?? 0) / 2;
+  const inset = arc.insetPx ?? 0;
+  const width = zone.a1 - zone.a0;
+  // Never let the gutter eat a narrow zone.
+  const safeGap = Math.min(gap, width * 0.22);
+  return {
+    a0: zone.a0 + safeGap,
+    a1: zone.a1 - safeGap,
+    rMin: arc.rMin + inset,
+    rMax: arc.rMax - inset,
+  };
+}
+
 /** Screen offsets for where a flick hint sits relative to its zone centre. */
 const HINT_DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 
@@ -236,12 +262,22 @@ const HINT_DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
  *
  * Lives here rather than in the renderer so the result can be checked without a browser.
  */
-export function hintSpread(arc, zone, dir, scale = 1) {
-  const centre = sectorCentroid(arc.origin, arc.rMin, arc.rMax, zone.a0, zone.a1);
+export function hintSpread(arc, zone, dir, scale = 1, { confined = true } = {}) {
+  // Unconfined: only one zone's hints are on screen, so nothing can be collided with and
+  // the four letters can sit in a proper ring at a readable distance. This is what makes
+  // "the letters arranged around the primary the way you swipe them" actually possible —
+  // inside a 20-degree wedge the sideways slots are barely 12px from the centre, which no
+  // amount of tuning will fit a legible hint into next to a legible primary letter.
+  if (!confined) {
+    return Math.min(Math.max(arc.band * 0.4, 18), 34) * scale;
+  }
+
+  const v = zoneVisual(arc, zone);
+  const centre = sectorCentroid(arc.origin, v.rMin, v.rMax, v.a0, v.a1);
   const vec = HINT_DIRS[dir];
   const inside = (t) => {
     const p = toPolar(centre.x + vec[0] * t, centre.y + vec[1] * t, arc.origin);
-    return p.r >= arc.rMin && p.r <= arc.rMax && inAngularRange(p.theta, zone.a0, zone.a1);
+    return p.r >= v.rMin && p.r <= v.rMax && inAngularRange(p.theta, v.a0, v.a1);
   };
 
   // Walk out to the sector edge by bisection rather than estimating it. A zone is a curved
@@ -261,11 +297,12 @@ export function hintSpread(arc, zone, dir, scale = 1) {
   return lo * Math.min(0.86, 0.66 * scale);
 }
 
-/** Screen position of a zone's flick hint. */
-export function hintPosition(arc, zone, dir, scale = 1) {
-  const c = sectorCentroid(arc.origin, arc.rMin, arc.rMax, zone.a0, zone.a1);
+/** Screen position of a zone's flick hint, measured from the drawn wedge's centre. */
+export function hintPosition(arc, zone, dir, scale = 1, opts) {
+  const v = zoneVisual(arc, zone);
+  const c = sectorCentroid(arc.origin, v.rMin, v.rMax, v.a0, v.a1);
   const vec = HINT_DIRS[dir];
-  const spread = hintSpread(arc, zone, dir, scale);
+  const spread = hintSpread(arc, zone, dir, scale, opts);
   return { x: c.x + vec[0] * spread, y: c.y + vec[1] * spread };
 }
 

@@ -23,14 +23,16 @@ const DEFAULT_SETTINGS = {
   innerRadiusFrac: 0.18,
   outerRadiusFrac: 0.38,
   radiusMode: 'fraction',
-  flickThresholdPx: 30,
-  flickCertainPx: 55,
-  flickMinVelocity: 0.22,
+  flickThresholdPx: 32,
+  flickCertainPx: 44,
+  flickMinVelocity: 0.08,
   tapTimeoutMs: 150,
   chordTimeoutMs: 280,
   longPressMs: 350,
   doubleTapMs: 280,
   flickTimeoutMs: 0,
+  zoneGapDeg: 2.6,
+  zoneInsetPx: 2,
   chordRadialDriftFrac: 0.3,
   chordAngularFrac: 0.8,
   hitSlopInnerFrac: 0.7,
@@ -62,6 +64,8 @@ const SETTING_KEYS = {
   long_press_ms: 'longPressMs',
   double_tap_ms: 'doubleTapMs',
   flick_timeout_ms: 'flickTimeoutMs',
+  zone_gap_deg: 'zoneGapDeg',
+  zone_inset_px: 'zoneInsetPx',
   chord_radial_drift_frac: 'chordRadialDriftFrac',
   chord_angular_frac: 'chordAngularFrac',
   hit_slop_inner_frac: 'hitSlopInnerFrac',
@@ -283,6 +287,24 @@ export function parseLayout(raw) {
     layers,
   };
 }
+
+/**
+ * How readily a swipe counts as a flick rather than a tap.
+ *
+ * Distance is the only dependable discriminator. Speed is not: a tap is *quick*, so a thumb
+ * rolling 30px during one has a higher velocity than a slow deliberate swipe of 50px. The
+ * first attempt gated on speed and swallowed ordinary swipes — a 40px swipe on O read as a
+ * tap unless it was thrown in under 180ms.
+ *
+ * Which leaves a genuine trade rather than a right answer: a low threshold catches every
+ * intended swipe and occasionally fires on a rolled tap, a high one does the reverse. So it
+ * is a setting, and these are the useful points on it.
+ */
+export const SENSITIVITY = {
+  precise: { flickThresholdPx: 38, flickCertainPx: 50, flickMinVelocity: 0.15 },
+  balanced: { flickThresholdPx: 32, flickCertainPx: 44, flickMinVelocity: 0.08 },
+  easy: { flickThresholdPx: 26, flickCertainPx: 30, flickMinVelocity: 0 },
+};
 
 /** Stable lookup key for a chord: the zone path it sweeps. */
 export function chordKey(sequence) {

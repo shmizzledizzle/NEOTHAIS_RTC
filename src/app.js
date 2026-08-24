@@ -14,6 +14,7 @@ import { Renderer, tokenLabel } from './renderer.js';
 import { Editor } from './editor.js';
 import { Haptics } from './haptics.js';
 import { resolveZone, screenFlickDirection } from './geometry.js';
+import { SENSITIVITY } from './layout.js';
 import { loadPredictor, WordTracker } from './predict.js';
 import { EmojiPanel, SettingsPanel, loadEmoji } from './panels.js';
 
@@ -22,12 +23,13 @@ const PREFS_KEY = 'neothais.prefs.v1';
 /** Everything the settings panel can change, and what it starts as. */
 const DEFAULT_PREFS = {
   scale: 1,
-  hints: 'all',
+  hints: 'active',
   suggest: true,
   haptics: true,
   frost: true,
   reducedMotion: false,
   log: false,
+  sensitivity: 'balanced',
   layout: 'v2',
   heightDp: 220,
   recentEmoji: [],
@@ -136,6 +138,7 @@ class App {
     document.body.classList.toggle('reduced-motion', this.prefs.reducedMotion);
     if (this.prefs.reducedMotion) this.renderer.clearTrail();
     if (this.bridge?.setKeyboardHeight) this.bridge.setKeyboardHeight(this.prefs.heightDp);
+    if (this.engine) this.engine.setSensitivity(SENSITIVITY[this.prefs.sensitivity]);
   }
 
   savePrefs(patch) {
@@ -150,6 +153,7 @@ class App {
     const arcs = this.renderer.setLayout(this.layout);
     this.engine.setViewport(this.renderer.viewport);
     this.engine.setArcs(arcs);
+    this.engine.setSensitivity(SENSITIVITY[this.prefs.sensitivity]);
     this.#publishArcHeight(arcs);
     this.#reportLayout();
   }
