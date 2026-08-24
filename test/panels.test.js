@@ -114,14 +114,16 @@ function emojiPanel() {
   const root = new El('div');
   const picked = [];
   const closed = [];
+  const deleted = [];
   const panel = new PickerPanel({
     root,
     label: 'Emoji',
     onPick: (e) => picked.push(e),
+    onBackspace: () => deleted.push(true),
     onClose: () => closed.push(true),
   });
   panel.setData(EMOJI);
-  return { root, panel, picked, closed };
+  return { root, panel, picked, closed, deleted };
 }
 
 test('the emoji panel builds a tab and a grid per category', () => {
@@ -135,15 +137,35 @@ test('the emoji panel builds a tab and a grid per category', () => {
 test('tapping an emoji commits it', () => {
   const { root, panel, picked } = emojiPanel();
   panel.open();
-  const first = root.find('emoji')[0];
-  first.fire('pointerdown');
+  root.find('emoji')[0].fire('click');
   assert.deepEqual(picked, [EMOJI.categories[0].items[0]]);
+});
+
+test('a grid cell commits on click, never on pointerdown', () => {
+  // The bug this guards: committing on pointerdown types whatever the thumb landed on when
+  // you meant to scroll the grid. The browser suppresses `click` when a touch turns into a
+  // drag, which is exactly the distinction needed — and it decides it, not us.
+  const { root, panel, picked } = emojiPanel();
+  panel.open();
+  const cell = root.find('emoji')[0];
+  assert.ok(cell.listeners.has('click'), 'cells must listen for click');
+  assert.ok(!cell.listeners.has('pointerdown'), 'cells must not commit on pointerdown');
+  cell.fire('pointerdown');
+  assert.deepEqual(picked, [], 'a pointerdown alone must type nothing');
+});
+
+test('the category tabs scroll too, so they also wait for a click', () => {
+  const { root, panel } = emojiPanel();
+  panel.open();
+  const tab = root.find('panel-tab')[2];
+  assert.ok(tab.listeners.has('click'));
+  assert.ok(!tab.listeners.has('pointerdown'));
 });
 
 test('switching category swaps the grid', () => {
   const { root, panel } = emojiPanel();
   panel.open();
-  root.find('panel-tab')[3].fire('pointerdown');
+  root.find('panel-tab')[3].fire('click');
   assert.equal(root.find('emoji').length, EMOJI.categories[3].items.length);
   assert.equal(root.find('emoji')[0].textContent, EMOJI.categories[3].items[0]);
 });
@@ -159,7 +181,7 @@ test('recently used emoji get their own leading category', () => {
 test('the close button reports out', () => {
   const { root, panel, closed } = emojiPanel();
   panel.open();
-  root.find('panel-close')[0].fire('pointerdown');
+  root.find('panel-close')[0].fire('click');
   assert.deepEqual(closed, [true]);
 });
 
@@ -168,6 +190,38 @@ test('the panel stays shut with no data rather than opening empty', () => {
   const panel = new PickerPanel({ root, onPick: () => {}, onClose: () => {} });
   panel.open();
   assert.notEqual(panel.isOpen, true);
+});
+
+test('each picker carries its own backspace', () => {
+  const { root, panel, deleted } = emojiPanel();
+  panel.open();
+  const back = root.find('panel-backspace');
+  assert.equal(back.length, 1, 'expected one backspace in the bar');
+  back[0].fire('pointerdown');
+  assert.deepEqual(deleted, [true], 'the first delete is immediate');
+  back[0].fire('pointerup');
+  assert.equal(panel.stopRepeat, null, 'releasing disarms the repeat');
+});
+
+test('closing the panel stops a held backspace', () => {
+  // Otherwise the timers outlive the panel and the keyboard keeps deleting with nothing on
+  // screen to explain it. It also hangs the test run on a live interval, which is how this
+  // was noticed at all.
+  const { root, panel, deleted } = emojiPanel();
+  panel.open();
+  root.find('panel-backspace')[0].fire('pointerdown');
+  assert.equal(deleted.length, 1);
+  assert.notEqual(panel.stopRepeat, null, 'a repeat should be armed while held');
+  panel.close();
+  assert.equal(panel.stopRepeat, null, 'closing must disarm it');
+});
+
+test('the backspace sits in the bar, clear of the scrolling grid', () => {
+  const { root, panel } = emojiPanel();
+  panel.open();
+  const bar = root.find('panel-bar')[0];
+  assert.equal(bar.find('panel-backspace').length, 1);
+  assert.equal(root.find('emoji-grid')[0].find('panel-backspace').length, 0);
 });
 
 // ------------------------------------------------------------------ symbols
@@ -195,7 +249,7 @@ test('the same picker drives symbols as drives emoji', () => {
   assert.equal(root.find('panel-tab').length, SYMBOLS.categories.length);
   const equals = root.find('emoji').find((c) => c.textContent === '=');
   assert.ok(equals, 'the Math tab should open on "="');
-  equals.fire('pointerdown');
+  equals.fire('click');
   assert.deepEqual(picked, ['=']);
 });
 
@@ -261,6 +315,6 @@ test('keyboard height only appears where the host can apply it', () => {
 test('reset reports out', () => {
   const { root, panel, resets } = settingsPanel();
   panel.open();
-  root.find('setting-reset')[0].fire('pointerdown');
+  root.find('setting-reset')[0].fire('click');
   assert.deepEqual(resets, [true]);
 });

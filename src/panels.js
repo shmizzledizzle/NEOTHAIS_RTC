@@ -21,11 +21,14 @@ export class PickerPanel {
   /**
    * @param {{root: HTMLElement, onPick: (emoji: string) => void, onClose: () => void}} opts
    */
-  constructor({ root, onPick, onClose, label = 'Picker' }) {
+  constructor({ root, onPick, onClose, onBackspace = () => {}, label = 'Picker' }) {
     this.root = root;
     this.onPick = onPick;
     this.onClose = onClose;
+    this.onBackspace = onBackspace;
     this.label = label;
+    /** Cancels an in-flight backspace repeat, when one is armed. */
+    this.stopRepeat = null;
     this.data = null;
     this.category = 0;
     this.recent = [];
@@ -51,10 +54,71 @@ export class PickerPanel {
   }
 
   close() {
+    // A held backspace must not outlive the panel. Its timers are cleared by the pointer
+    // being released, and closing mid-hold never releases it — which would leave the
+    // keyboard deleting on a timer with nothing on screen to explain why.
+    this.cancelRepeat();
     this.root.dataset.open = 'false';
   }
 
+  /** Stop any repeat this panel armed. Safe to call at any time. */
+  cancelRepeat() {
+    if (this.stopRepeat) this.stopRepeat();
+    this.stopRepeat = null;
+  }
+
+  /**
+   * Delete without leaving the picker.
+   *
+   * Sits in the bar rather than the grid so it is nowhere near what you are scrolling, and
+   * holds to repeat like the arc gesture does — picking the wrong emoji and having to close
+   * the panel to fix it is the kind of friction that makes a picker not worth opening.
+   */
+  #backspaceButton() {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'panel-backspace';
+    button.textContent = '⌫';
+    button.setAttribute('aria-label', 'Backspace');
+
+    let delay = null;
+    let repeat = null;
+    let interval = 62;
+    const stop = () => {
+      if (delay !== null) clearTimeout(delay);
+      if (repeat !== null) clearInterval(repeat);
+      delay = null;
+      repeat = null;
+      interval = 62;
+      if (this.stopRepeat === stop) this.stopRepeat = null;
+    };
+    const tick = () => {
+      this.onBackspace();
+      interval = Math.max(26, Math.round(interval * 0.86));
+      clearInterval(repeat);
+      repeat = setInterval(tick, interval);
+    };
+
+    // Not in a scroller, so pointerdown is safe here and gives an immediate first delete.
+    button.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.onBackspace();
+      stop();
+      this.stopRepeat = stop;
+      delay = setTimeout(() => {
+        repeat = setInterval(tick, interval);
+      }, 340);
+    });
+    for (const end of ['pointerup', 'pointercancel', 'pointerleave']) {
+      button.addEventListener(end, stop);
+    }
+    return button;
+  }
+
   #build() {
+    // Rebuilding discards the old button and its listeners, so a repeat it armed would
+    // have nothing left able to stop it.
+    this.cancelRepeat();
     this.root.innerHTML = '';
 
     const tabs = document.createElement('div');
@@ -79,11 +143,12 @@ export class PickerPanel {
         cell.className = 'emoji';
         cell.textContent = emoji;
         cell.setAttribute('aria-label', emoji);
-        // pointerdown, not click: a 300ms tap delay makes a picker feel broken.
-        cell.addEventListener('pointerdown', (e) => {
-          e.preventDefault();
-          this.onPick(emoji);
-        });
+        // `click`, and no preventDefault. Committing on pointerdown inside a scrolling grid
+        // types whatever your thumb happened to land on when you meant to scroll, and
+        // preventDefault on pointerdown cancels the scroll as well. The browser already
+        // decides whether a touch became a tap or a drag, and suppresses the click if it
+        // dragged; `touch-action: manipulation` on the cell removes the old tap delay.
+        cell.addEventListener('click', () => this.onPick(emoji));
         grid.append(cell);
       }
       grid.scrollTop = 0;
@@ -96,10 +161,8 @@ export class PickerPanel {
       tab.textContent = category.icon;
       tab.title = category.name;
       tab.setAttribute('aria-label', category.name);
-      tab.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        showCategory(i);
-      });
+      // The tab strip scrolls horizontally, so the same rule applies.
+      tab.addEventListener('click', () => showCategory(i));
       tabs.append(tab);
     }
 
@@ -108,14 +171,11 @@ export class PickerPanel {
     close.className = 'panel-close';
     close.textContent = '✕';
     close.setAttribute('aria-label', `Close ${this.label.toLowerCase()}`);
-    close.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      this.onClose();
-    });
+    close.addEventListener('click', () => this.onClose());
 
     const bar = document.createElement('div');
     bar.className = 'panel-bar';
-    bar.append(tabs, close);
+    bar.append(tabs, this.#backspaceButton(), close);
 
     this.root.append(bar, grid);
     showCategory(Math.min(this.category, categories.length - 1));
@@ -231,10 +291,7 @@ export class SettingsPanel {
     close.className = 'panel-close';
     close.textContent = '✕';
     close.setAttribute('aria-label', 'Close settings');
-    close.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      this.onClose();
-    });
+    close.addEventListener('click', () => this.onClose());
     bar.append(title, close);
 
     const list = document.createElement('div');
@@ -275,10 +332,8 @@ export class SettingsPanel {
     reset.type = 'button';
     reset.className = 'setting-reset';
     reset.textContent = 'Reset everything';
-    reset.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      this.onReset();
-    });
+    // The settings list scrolls too, so the same rule as the picker grid.
+    reset.addEventListener('click', () => this.onReset());
     list.append(reset);
 
     this.root.append(bar, list);

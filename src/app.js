@@ -96,12 +96,14 @@ class App {
       root: dom.emojiPanel,
       label: 'Emoji',
       onPick: (item) => this.commitPicked(item, 'recentEmoji'),
+      onBackspace: () => this.backspaceFromPanel(),
       onClose: () => this.closePanels(),
     });
     this.symbols = new PickerPanel({
       root: dom.symbolPanel,
       label: 'Symbols',
       onPick: (item) => this.commitPicked(item, 'recentSymbols'),
+      onBackspace: () => this.backspaceFromPanel(),
       onClose: () => this.closePanels(),
     });
     this.settings = new SettingsPanel({
@@ -233,6 +235,17 @@ class App {
     this.symbols.close();
     this.settings.close();
     document.body.classList.remove('panel-open');
+  }
+
+  /** Delete from inside a picker, by the same route the arc gesture takes. */
+  backspaceFromPanel() {
+    this.sink.command('BACKSPACE');
+    this.word.backspace();
+    this.refreshSuggestions();
+    this.editor.stats.gestures += 1;
+    this.editor.stats.backspaces += 1;
+    this.editor.render();
+    this.haptics.fire('commit');
   }
 
   /** Insert something chosen from a picker, and remember that it was chosen. */

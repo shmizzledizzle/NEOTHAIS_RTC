@@ -304,7 +304,7 @@ Web prototype (spec §7.4), zero dependencies, ES modules.
 
 ```
 npm start     # static server; prints a LAN URL to open on a phone
-npm test      # 122 unit tests: geometry, layout validation, gesture engine, suggestions
+npm test      # 127 unit tests: geometry, layout validation, gesture engine, suggestions
 node tools/audit-collisions.mjs neothais_layout.json neothais_layout_v2.json --strict
               # flick/chord collision audit; --strict fails on any shadowed placement
 ```

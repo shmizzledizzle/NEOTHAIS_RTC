@@ -3,7 +3,7 @@
 Everything the working prototype does differently from `README.md`, and why. The README is
 treated as the specification; this file is the engineering log against it.
 
-Each item is reproducible: the unit suite (`npm test`, 122 tests) encodes the resolved
+Each item is reproducible: the unit suite (`npm test`, 127 tests) encodes the resolved
 behaviour, and `node tools/audit-collisions.mjs --strict` re-derives the layout findings
 from geometry rather than from opinion.
 
@@ -178,7 +178,7 @@ zones are resolved by angle, per the JSON.
 
 ## Verified
 
-- `npm test` — 122 unit tests over `geometry.js`, `layout.js`, `engine.js`, `predict.js`:
+- `npm test` — 127 unit tests over `geometry.js`, `layout.js`, `engine.js`, `predict.js`:
   every gesture class, both layouts, the whole alphabet, held repeat and its acceleration,
   the rolling-thumb rule, and the failure modes above as regressions.
 - `node tools/audit-collisions.mjs` — layout reachability; exits non-zero on an
@@ -482,6 +482,47 @@ that would have been the same mistake as the two touch records in note 20.
 `=` also went onto the punctuation wheel, next to `+`. It is common enough in ordinary writing
 that reaching for a panel every time would be its own annoyance, and a wheel ring resizes to
 whatever it is given.
+
+## 24. Committing on pointerdown inside a scroller
+
+Reported: scrolling the emoji or symbol picker types whatever the thumb passes over.
+
+Two mistakes, both mine, in the same three lines. The cells committed on `pointerdown`, so a
+touch that was the beginning of a scroll counted as a choice. And they called
+`preventDefault()` on it, which tells the browser not to start the scroll at all — so the
+grid was fighting to scroll *and* typing while it did.
+
+Both are fixed by getting out of the way: cells listen for `click`. The browser already
+decides whether a touch became a tap or a drag, and suppresses the click when it dragged —
+that is exactly the judgement needed, and it is not ours to make. `touch-action: manipulation`
+on the cell removes the historical tap delay that made `pointerdown` tempting in the first
+place. The scrolling containers declare `pan-y` / `pan-x` so only their cells opt out.
+
+A test asserts a cell listens for `click` and *not* `pointerdown`, because this is an easy
+thing to reintroduce while chasing responsiveness.
+
+Both pickers also gained a backspace in their bar — deleting a mis-picked emoji should not
+require closing the panel — with hold-to-repeat, placed in the bar precisely because it must
+be nowhere near what is being scrolled.
+
+## 25. A timer that outlived its button
+
+Adding that backspace repeat hung the test suite: 127 tests passing, process never exiting.
+
+The repeat was armed on `pointerdown` and cleared on `pointerup`, which covers the finger but
+not the panel. Closing mid-hold, or rebuilding the grid on a category switch, threw the
+button away and left the interval running — so the keyboard would have carried on deleting
+with nothing on screen to explain it. `close()` and `#build()` now cancel it, and the panel
+keeps a handle so they can.
+
+Worth recording how it surfaced: a leaked timer is invisible in a browser and obvious in
+`node --test`, which cannot exit while one is pending. The DOM stub earned its place twice
+over.
+
+And a process note. Four of the edits in this round silently did not apply — I was patching
+by string replacement without checking the strings matched, so a "fix" and its test both
+vanished while the suite reported green. Every replacement in this repo now asserts its own
+match and fails loudly.
 
 ## Android system keyboard
 
