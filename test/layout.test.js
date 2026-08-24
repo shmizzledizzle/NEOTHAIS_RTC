@@ -22,9 +22,18 @@ test('both layouts map the whole alphabet', () => {
   }
 });
 
-test('spare gesture slots hold redundant letters', () => {
+test('V1 doubles letters up; V2 leaves the unusable slots empty instead', () => {
   assert.deepEqual(auditCoverage(layout(V1)).duplicated.map((d) => d.char).sort(), ['b', 'c', 'v', 'w', 'x']);
-  assert.deepEqual(auditCoverage(layout(V2)).duplicated.map((d) => d.char).sort(), ['b', 'c', 'w', 'x']);
+  // V2's spare slots are the ones a chord sweep would always win, so filling them with a
+  // duplicate only advertises a gesture that cannot fire. They are left null.
+  assert.deepEqual(auditCoverage(layout(V2)).duplicated, []);
+});
+
+test('V2 offers no flick that a chord would steal', () => {
+  // The x-on-L4 failure: the map said "x", the motion was the L4>L3 sweep, and it typed
+  // "in". Any shadowed placement is a promise the keyboard cannot keep.
+  const shadowed = auditCollisions(layout(V2)).findings;
+  assert.deepEqual(shadowed, [], 'V2 must have no shadowed flicks at all, not merely no unreachable ones');
 });
 
 test('both layouts keep the same eight primary taps', () => {
@@ -70,15 +79,19 @@ test('V2 changes only the directions it has to', () => {
   }
   assert.deepEqual(changed.sort(), [
     'L1.down: c -> u',
-    'L1.up: u -> c',
+    'L1.up: u -> null',
     'L4.down: x -> k',
-    'L4.right: k -> x',
+    'L4.right: k -> null',
+    'R1.left: BACKSPACE -> null',
     'R1.up: w -> BACKSPACE',
     'R2.down: b -> d',
-    'R2.left: d -> b',
+    'R2.left: d -> null',
+    'R3.left: SPACE -> null',
+    'R3.right: th -> null',
     'R4.down: v -> er',
     'R4.left: x -> w',
     'R4.right: er -> x',
+    'R4.up: w -> null',
   ]);
 });
 

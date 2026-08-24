@@ -12,7 +12,11 @@
  *   - a chord is defined from that zone in the same direction along the arc, and
  *   - the token it carries is not reachable by some other gesture.
  *
- * Usage:  node tools/audit-collisions.mjs [layout.json ...] [--threshold 0.7] [--json]
+ * Usage:  node tools/audit-collisions.mjs [layout.json ...] [--threshold 0.7] [--json] [--strict]
+ *
+ * By default only an UNREACHABLE token fails the run. `--strict` fails on any shadowed
+ * placement at all, which is the bar the shipped V2 layout holds itself to: a hint sitting
+ * on a flick that a chord would always win is a promise the keyboard cannot keep.
  */
 
 import { readFileSync } from 'node:fs';
@@ -85,6 +89,7 @@ export function auditCollisions(layout, threshold = 0.7) {
 function main() {
   const args = process.argv.slice(2);
   const asJson = args.includes('--json');
+  const strict = args.includes('--strict');
   const tIdx = args.indexOf('--threshold');
   const threshold = tIdx === -1 ? 0.7 : Number(args[tIdx + 1]);
   const files = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--threshold');
@@ -97,7 +102,9 @@ function main() {
     const layout = parseLayout(JSON.parse(readFileSync(file, 'utf8')));
     const { findings } = auditCollisions(layout, threshold);
     report[file] = findings;
-    unreachable += findings.filter((f) => f.severity === 'unreachable').length;
+    unreachable += strict
+      ? findings.length
+      : findings.filter((f) => f.severity === 'unreachable').length;
 
     if (asJson) continue;
 
@@ -118,6 +125,9 @@ function main() {
   }
 
   if (asJson) console.log(JSON.stringify(report, null, 2));
+  if (strict && unreachable > 0) {
+    console.log(`\n--strict: ${unreachable} shadowed placement(s); a hint there cannot fire.`);
+  }
   process.exitCode = unreachable > 0 ? 1 : 0;
 }
 

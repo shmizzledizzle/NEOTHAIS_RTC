@@ -16,7 +16,13 @@
  * engine. The renderer only ever reacts.
  */
 
-import { sectorPath, sectorCentroid, computeArcs, wheelItemPosition } from './geometry.js';
+import {
+  sectorPath,
+  sectorCentroid,
+  computeArcs,
+  wheelItemPosition,
+  hintPosition,
+} from './geometry.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -196,16 +202,16 @@ export class Renderer {
         labels.append(glyph);
 
         const hints = new Map();
-        // Push the hints out in step with their type size, or scaling up just piles them
-        // on top of the primary glyph.
-        const spread = Math.min(arc.band * 0.38, 36) * this.scale;
-        for (const [dir, vec] of Object.entries(HINT_OFFSET)) {
+        for (const dir of Object.keys(HINT_OFFSET)) {
           const mapping = zone.flicks[dir];
           if (!mapping) continue;
+          // Placement is geometry, not styling — see geometry.hintSpread for why it is
+          // budgeted per direction rather than shared.
+          const at = hintPosition(arc, zone, dir, this.scale);
           const hint = svg('text', {
             class: 'rtc-hint',
-            x: c.x + vec[0] * spread,
-            y: c.y + vec[1] * spread,
+            x: at.x,
+            y: at.y,
             'data-zone': zone.id,
             'data-dir': dir,
           });

@@ -2,7 +2,7 @@
 
 An `InputMethodService` that hosts the web prototype in a WebView and turns its output
 into `InputConnection` calls. The gesture engine is not reimplemented: `geometry.js`,
-`layout.js` and `engine.js` are the same files the browser demo runs and the 93-test suite
+`layout.js` and `engine.js` are the same files the browser demo runs and the 98-test suite
 covers, staged into the APK's assets at build time from the repo root. There is one source
 of truth for the input logic.
 

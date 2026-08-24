@@ -17,9 +17,15 @@ const PATTERNS = {
 };
 
 export class Haptics {
-  constructor({ enabled = true } = {}) {
+  constructor({ enabled = true, bridge = null } = {}) {
     this.enabled = enabled;
-    this.supported = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+    // Prefer the host's vibrator. `navigator.vibrate` is gated on user activation, which a
+    // WebView hosted inside an IME does not reliably acquire: the call is refused and the
+    // console fills with policy notices, one per keystroke.
+    this.bridge = bridge && typeof bridge.vibrate === 'function' ? bridge : null;
+    this.supported =
+      this.bridge !== null ||
+      (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function');
   }
 
   fire(kind) {
@@ -27,10 +33,17 @@ export class Haptics {
     const pattern = PATTERNS[kind];
     if (pattern === undefined) return;
     try {
-      navigator.vibrate(pattern);
+      if (this.bridge) {
+        // The bridge takes a single duration; a pattern's total buzz time is close enough.
+        const ms = Array.isArray(pattern)
+          ? pattern.filter((_, i) => i % 2 === 0).reduce((a, b) => a + b, 0)
+          : pattern;
+        this.bridge.vibrate(Math.round(ms));
+      } else {
+        navigator.vibrate(pattern);
+      }
     } catch {
-      // Some browsers throw when the page is not user-activated yet; a missed buzz is
-      // never worth breaking the keystroke over.
+      // A missed buzz is never worth breaking the keystroke over.
     }
   }
 }

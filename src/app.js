@@ -62,7 +62,7 @@ class App {
     this.editor = new Editor({ textEl: dom.text, statsEl: dom.stats });
     this.bridge = window.NeothaisBridge ?? null;
     this.sink = createSink(this.editor, this.bridge);
-    this.haptics = new Haptics({ enabled: true });
+    this.haptics = new Haptics({ enabled: true, bridge: this.bridge });
     this.engine = null;
     this.layout = null;
     this.pointerId = null;
@@ -352,9 +352,15 @@ class App {
           break;
 
         case 'wheel':
-          if (e.phase === 'open') this.renderer.openWheel(e.wheel);
-          else if (e.phase === 'preview') this.renderer.previewWheelItem(e.preview);
-          else this.renderer.closeWheel();
+          if (e.phase === 'open') {
+            this.renderer.openWheel(e.wheel);
+            document.body.classList.add('wheel-open');
+          } else if (e.phase === 'preview') {
+            this.renderer.previewWheelItem(e.preview);
+          } else {
+            this.renderer.closeWheel();
+            document.body.classList.remove('wheel-open');
+          }
           break;
 
         case 'haptic':

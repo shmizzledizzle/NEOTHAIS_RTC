@@ -304,9 +304,9 @@ Web prototype (spec §7.4), zero dependencies, ES modules.
 
 ```
 npm start     # static server; prints a LAN URL to open on a phone
-npm test      # 93 unit tests: geometry, layout validation, gesture engine, suggestions
-node tools/audit-collisions.mjs neothais_layout.json neothais_layout_v2.json
-              # layout reachability audit; non-zero exit if a token is unreachable
+npm test      # 98 unit tests: geometry, layout validation, gesture engine, suggestions
+node tools/audit-collisions.mjs neothais_layout.json neothais_layout_v2.json --strict
+              # flick/chord collision audit; --strict fails on any shadowed placement
 ```
 
 | file | role | spec |

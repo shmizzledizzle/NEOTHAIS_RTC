@@ -185,11 +185,20 @@ test('a sweep that doubles back on itself is not a chord', () => {
   assert.notEqual(committed(stroke(p, samples)), 'te', 'R3>R4>R3 must not resolve as R3>R4');
 });
 
-test('a long flick that racks up angular travel is still a flick', () => {
-  // Angular travel alone would let a 130px flick out of L1 masquerade as the L1>L2
-  // chord ("an"); the radial-drift test is what catches it.
+test('a long flick never masquerades as a chord', () => {
+  // Angular travel alone would let a long flick out of L1 resolve as the L1>L2 chord
+  // ("an"); the radial-drift test is what catches it. L1 flick-up is deliberately unmapped
+  // in V2 — it is the same motion as that sweep — so the stroke must produce nothing at
+  // all rather than a bigram.
   const { p, arcs } = processor();
-  assert.equal(committed(flick(p, arcs, 'L1', 'up', { dist: 130 })), 'c');
+  const events = flick(p, arcs, 'L1', 'up', { dist: 130 });
+  assert.equal(committed(events), '');
+  assert.ok(events.some((e) => e.type === 'reject'), 'expected a rejected flick, not a chord');
+
+  // The same guard on a zone whose upward flick *is* mapped and radial.
+  p.reset();
+  p.setArcs(arcs);
+  assert.equal(committed(flick(p, arcs, 'L4', 'up', { dist: 130 })), 'g');
 });
 
 test('a sweep with no matching chord degrades to its net-direction flick', () => {

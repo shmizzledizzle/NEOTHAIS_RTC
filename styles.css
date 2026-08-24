@@ -353,6 +353,13 @@ td.cs-tap {
   pointer-events: none;
 }
 
+/* The symbol fan covers the same region the strip lives in, so get out of its way rather
+   than competing for the touch. */
+body.wheel-open .suggestions {
+  opacity: 0;
+  pointer-events: none;
+}
+
 .suggestion {
   flex: 0 1 auto;
   max-width: 32%;
@@ -553,7 +560,9 @@ body.show-log .gesture-log {
 /* ------------------------------------------------------------------ symbol wheel */
 
 .rtc-wheel-layer {
-  z-index: 3;
+  /* Above the suggestion strip (5). The fan is a modal choice: while it is open it owns
+     every touch in its area, and chips showing through it stole taps meant for a digit. */
+  z-index: 6;
   opacity: 0;
   transition: opacity 110ms ease;
 }

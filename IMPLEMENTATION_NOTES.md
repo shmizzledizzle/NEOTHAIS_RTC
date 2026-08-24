@@ -3,9 +3,14 @@
 Everything the working prototype does differently from `README.md`, and why. The README is
 treated as the specification; this file is the engineering log against it.
 
-Each item is reproducible: the unit suite (`npm test`, 93 tests) encodes the resolved
-behaviour, and `node tools/audit-collisions.mjs` re-derives the layout findings from
-geometry rather than from opinion.
+Each item is reproducible: the unit suite (`npm test`, 98 tests) encodes the resolved
+behaviour, and `node tools/audit-collisions.mjs --strict` re-derives the layout findings
+from geometry rather than from opinion.
+
+The later entries came from a phone, not from a test, and the pattern is worth naming: the
+gesture engine has held up, while every real failure has been in the host around it —
+platform APIs, view sizing, z-order, and a layout audit whose warnings I was filtering
+out.
 
 ---
 
@@ -173,7 +178,7 @@ zones are resolved by angle, per the JSON.
 
 ## Verified
 
-- `npm test` — 93 unit tests over `geometry.js`, `layout.js`, `engine.js`, `predict.js`:
+- `npm test` — 98 unit tests over `geometry.js`, `layout.js`, `engine.js`, `predict.js`:
   every gesture class, both layouts, the whole alphabet, held repeat and its acceleration,
   the rolling-thumb rule, and the failure modes above as regressions.
 - `node tools/audit-collisions.mjs` — layout reachability; exits non-zero on an
@@ -256,6 +261,69 @@ the flick direction is **radial** at that zone. Radial means the stroke cannot a
 sweep along the arc, so firing early can never steal a gesture from the chord classifier.
 H's leftward flick is also backspace but points straight along the arc into S, so it stays a
 release-time gesture and does not repeat.
+
+## 13. A hint that cannot fire is worse than no hint
+
+Reported from the phone: "trying to type x rides over into z and is untypable."
+
+`L4` flick-right carried `x`. That direction is 100% tangential at L4 — it *is* the `L4→L3`
+sweep — so the stroke resolved as the `"in"` chord while the hint said `x`. The collision
+audit had flagged it all along, as `shadowed`, and I had allowed it because `x` was still
+reachable from `R4`. That was the wrong call: a hint is a promise, and this one could not be
+kept.
+
+V2 now leaves every shadowed slot **null** rather than filling it with a duplicate — seven
+of them. Each affected token keeps its collision-free home, so nothing became unreachable:
+
+| cleared | token still reached by |
+| :--- | :--- |
+| `L1` ↑ | `c` — `R2` flick-right |
+| `L4` → | `x` — `R4` flick-right |
+| `R1` ← | backspace — `R1` flick-up |
+| `R2` ← | `b` — `L2` flick-left |
+| `R3` ← | space — `R1` flick-down |
+| `R3` → | `th` — the `R3→R1` chord |
+| `R4` ↑ | `w` — `R4` flick-left |
+
+`node tools/audit-collisions.mjs --strict` now fails on *any* shadowed placement, and a test
+holds V2 to that bar. The audit had been telling me this for days; I had it filtering for
+`unreachable` and treating `shadowed` as acceptable.
+
+## 14. Hints were being drawn outside their own zones
+
+The same report had a visual half: `x` and `z` were overlapping and neither was legible.
+
+Hints sit at a cardinal offset from the zone's centre, and that offset was one number for
+all four directions. But a zone is a curved wedge — thin across the arc band (65px) and
+thinner along it (40px) — so left/right hints were being pushed past the sector edge and
+landed among the neighbouring zone's hints.
+
+`hintSpread` now finds the sector edge in each direction by bisection and sits inside it.
+Not an estimate: an ellipse approximation of "available room" overshot through the curved
+edge, the radial edges, and the ends of the sweep. Spreads come out between 13px and 26px
+depending on direction, and a test asserts every hint resolves to the zone it describes.
+
+Placement lives in `geometry.js`, not the renderer, so it can be checked without a browser.
+
+## 15. The symbol fan and the suggestion strip fought over the same touches
+
+The fan opens over the region the suggestion strip occupies, and the strip was `z-index: 5`
+against the fan's `3` — so chips sat on top of the digits and swallowed taps meant for them.
+The fan is now above the strip, and the strip hides entirely while the fan is open. A modal
+choice should own every touch in its area.
+
+## 16. Arc height and anchor are one setting, not two
+
+Asked to sit the arcs higher, the anchors moved from `0.92` to `0.86` of the surface height.
+That worked, and immediately broke the suggestion strip: the arcs rose to 34px from the top
+of a 196dp keyboard, and the strip needs about 34px on its own.
+
+The two have to be chosen together. The arcs are capped by *width* (so the pair cannot
+overlap), which means extra height never enlarges them — but it does lift them off the
+bottom edge, which is exactly what a thumb wants. At 220dp on a 384dp-wide screen the arcs
+keep their full 134px radius, clear the bottom by 31dp, and leave 49dp for suggestions. A
+test asserts all three, including that height is *not* what limits the radius — because when
+it is, the targets have silently shrunk and that is precisely how this went wrong before.
 
 ## Android system keyboard
 

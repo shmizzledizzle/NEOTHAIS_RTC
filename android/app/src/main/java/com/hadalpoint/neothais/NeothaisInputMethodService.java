@@ -3,9 +3,13 @@ package com.hadalpoint.neothais;
 import android.content.Context;
 import android.graphics.Color;
 import android.inputmethodservice.InputMethodService;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -34,7 +38,7 @@ import androidx.webkit.WebViewClientCompat;
  *
  * The gesture engine is not reimplemented here. The whole input pipeline —
  * {@code geometry.js}, {@code layout.js}, {@code engine.js} — is the same code the web
- * prototype runs and the 93-test suite covers, loaded into a WebView from the app's own
+ * prototype runs and the 98-test suite covers, loaded into a WebView from the app's own
  * assets. This class is the platform shim the README's §7.4 anticipated: it owns the view,
  * and it turns engine output into {@link InputConnection} calls.
  *
@@ -65,11 +69,17 @@ public class NeothaisInputMethodService extends InputMethodService {
     private static final String ENTRY_URL = ASSET_ORIGIN + "/assets/index.html";
 
     /**
-     * Keyboard height. The arcs are sized from the surface *width* (§2.1: radii as a
-     * fraction of screen width) and anchored at 0.92 of its height, so beyond roughly this
-     * much the extra height is just empty space above the arcs rather than bigger targets.
+     * Keyboard height.
+     *
+     * The arcs are sized from the surface *width* (§2.1: radii as a fraction of screen
+     * width) and capped so the two cannot overlap, so past a point extra height stops
+     * enlarging them. It is not wasted though: the thumb anchors sit at 0.86 of the height,
+     * so a taller surface lifts the whole arc off the bottom edge — which is where a thumb
+     * actually wants it — and leaves room for the suggestion strip above. At 220dp on a
+     * 384dp-wide screen the arcs keep their full 134px radius, clear the bottom by 31dp, and
+     * leave 49dp for suggestions.
      */
-    private static final float KEYBOARD_HEIGHT_DP = 196f;
+    private static final float KEYBOARD_HEIGHT_DP = 220f;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private WebView webView;
@@ -159,9 +169,12 @@ public class NeothaisInputMethodService extends InputMethodService {
             public boolean onConsoleMessage(ConsoleMessage message) {
                 String line = message.message() + "  (" + message.sourceId() + ":"
                         + message.lineNumber() + ")";
+                // Logged, never fatal. Chromium reports its own policy notices at ERROR
+                // level — the user-activation gate on navigator.vibrate among them — and
+                // treating those as faults put a red overlay across a working keyboard.
+                // Real boot failures arrive through reportError() instead.
                 if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
                     Log.e(TAG, line);
-                    fail("script error\n" + message.message());
                 } else {
                     Log.d(TAG, line);
                 }
@@ -245,6 +258,15 @@ public class NeothaisInputMethodService extends InputMethodService {
         }
         status = null;
         super.onDestroy();
+    }
+
+    private Vibrator vibrator() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            VibratorManager manager =
+                    (VibratorManager) getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+            return manager == null ? null : manager.getDefaultVibrator();
+        }
+        return (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
     }
 
     private void sendKey(int keyCode) {
@@ -341,6 +363,27 @@ public class NeothaisInputMethodService extends InputMethodService {
                 if (prefixLength > 0) ic.deleteSurroundingText(prefixLength, 0);
                 ic.commitText(text, 1);
                 ic.endBatchEdit();
+            });
+        }
+
+        /**
+         * Haptics through the platform rather than {@code navigator.vibrate}.
+         *
+         * The web API is gated on user activation, which a WebView hosted inside an IME does
+         * not reliably acquire — the call is refused and Chromium logs a policy notice for
+         * every keystroke. The app holds VIBRATE, so buzz directly.
+         */
+        @JavascriptInterface
+        public void vibrate(final int ms) {
+            if (ms <= 0 || ms > 200) return;
+            main.post(() -> {
+                Vibrator v = vibrator();
+                if (v == null || !v.hasVibrator()) return;
+                try {
+                    v.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE));
+                } catch (Exception e) {
+                    Log.d(TAG, "vibrate failed: " + e.getMessage());
+                }
             });
         }
 

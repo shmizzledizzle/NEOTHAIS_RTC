@@ -221,6 +221,54 @@ export function sectorPath(origin, rMin, rMax, a0, a1) {
   ].join(' ');
 }
 
+/** Screen offsets for where a flick hint sits relative to its zone centre. */
+const HINT_DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+
+/**
+ * Where a flick hint is drawn, and how far out it may sit.
+ *
+ * A zone is not square: it is thin across the arc band and thinner still along the arc. A
+ * single spread for all four directions pushed the left/right hints past the sector edge,
+ * where they collided with the neighbouring zone's hints — "x" from L4 landing on top of
+ * "z" from L3, so neither could be read and the wrong one looked tappable. Budgeting each
+ * direction against the sector's own extent in that direction keeps every hint inside the
+ * zone it belongs to.
+ *
+ * Lives here rather than in the renderer so the result can be checked without a browser.
+ */
+export function hintSpread(arc, zone, dir, scale = 1) {
+  const centre = sectorCentroid(arc.origin, arc.rMin, arc.rMax, zone.a0, zone.a1);
+  const vec = HINT_DIRS[dir];
+  const inside = (t) => {
+    const p = toPolar(centre.x + vec[0] * t, centre.y + vec[1] * t, arc.origin);
+    return p.r >= arc.rMin && p.r <= arc.rMax && inAngularRange(p.theta, zone.a0, zone.a1);
+  };
+
+  // Walk out to the sector edge by bisection rather than estimating it. A zone is a curved
+  // wedge, so an offset in a straight screen direction can leave through the arc, through a
+  // radial edge, or off the end of the whole sweep — an ellipse approximation of "room"
+  // overshot all three, which is how hints ended up on their neighbours.
+  let lo = 0;
+  let hi = arc.band;
+  if (!inside(1)) return 0;
+  for (let i = 0; i < 18; i += 1) {
+    const midpoint = (lo + hi) / 2;
+    if (inside(midpoint)) lo = midpoint;
+    else hi = midpoint;
+  }
+
+  // Sit inside that limit, a little further out as the lettering grows.
+  return lo * Math.min(0.86, 0.66 * scale);
+}
+
+/** Screen position of a zone's flick hint. */
+export function hintPosition(arc, zone, dir, scale = 1) {
+  const c = sectorCentroid(arc.origin, arc.rMin, arc.rMax, zone.a0, zone.a1);
+  const vec = HINT_DIRS[dir];
+  const spread = hintSpread(arc, zone, dir, scale);
+  return { x: c.x + vec[0] * spread, y: c.y + vec[1] * spread };
+}
+
 /** Visual centre of an annular sector — where the primary tap glyph is drawn. */
 export function sectorCentroid(origin, rMin, rMax, a0, a1) {
   return fromPolar((rMin + rMax) / 2, (a0 + a1) / 2, origin);
