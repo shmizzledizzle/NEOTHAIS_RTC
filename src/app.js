@@ -16,7 +16,7 @@ import { Haptics } from './haptics.js';
 import { resolveZone, screenFlickDirection } from './geometry.js';
 import { SENSITIVITY } from './layout.js';
 import { loadPredictor, WordTracker } from './predict.js';
-import { EmojiPanel, SettingsPanel, loadEmoji } from './panels.js';
+import { PickerPanel, SettingsPanel, loadPickerSet } from './panels.js';
 
 const PREFS_KEY = 'neothais.prefs.v1';
 
@@ -33,6 +33,7 @@ const DEFAULT_PREFS = {
   layout: 'v2',
   heightDp: 220,
   recentEmoji: [],
+  recentSymbols: [],
   learned: {},
 };
 
@@ -91,9 +92,16 @@ class App {
     this.suggestions = [];
     this.log = [];
 
-    this.emoji = new EmojiPanel({
+    this.emoji = new PickerPanel({
       root: dom.emojiPanel,
-      onPick: (emoji) => this.commitEmoji(emoji),
+      label: 'Emoji',
+      onPick: (item) => this.commitPicked(item, 'recentEmoji'),
+      onClose: () => this.closePanels(),
+    });
+    this.symbols = new PickerPanel({
+      root: dom.symbolPanel,
+      label: 'Symbols',
+      onPick: (item) => this.commitPicked(item, 'recentSymbols'),
       onClose: () => this.closePanels(),
     });
     this.settings = new SettingsPanel({
@@ -119,12 +127,18 @@ class App {
     }
   }
 
-  async loadEmoji() {
-    try {
-      this.emoji.setData(await loadEmoji('./data/emoji-en.json'));
-      this.emoji.setRecent(this.prefs.recentEmoji);
-    } catch (err) {
-      console.warn('[NEOTHAIS] emoji unavailable:', err.message);
+  async loadPickers() {
+    const sets = [
+      [this.emoji, './data/emoji-en.json', 'recentEmoji', 'emoji'],
+      [this.symbols, './data/symbols-en.json', 'recentSymbols', 'symbols'],
+    ];
+    for (const [panel, url, recentKey, what] of sets) {
+      try {
+        panel.setData(await loadPickerSet(url));
+        panel.setRecent(this.prefs[recentKey]);
+      } catch (err) {
+        console.warn(`[NEOTHAIS] ${what} unavailable:`, err.message);
+      }
     }
   }
 
@@ -191,33 +205,46 @@ class App {
   }
 
   openEmoji() {
-    this.settings.close();
-    this.emoji.setRecent(this.prefs.recentEmoji);
-    this.emoji.open();
-    document.body.classList.add('panel-open');
+    this.#openPanel(this.emoji, 'recentEmoji');
+  }
+
+  openSymbols() {
+    this.#openPanel(this.symbols, 'recentSymbols');
   }
 
   openSettings() {
     this.emoji.close();
+    this.symbols.close();
     this.settings.open();
+    document.body.classList.add('panel-open');
+  }
+
+  #openPanel(panel, recentKey) {
+    for (const other of [this.emoji, this.symbols, this.settings]) {
+      if (other !== panel) other.close();
+    }
+    panel.setRecent(this.prefs[recentKey]);
+    panel.open();
     document.body.classList.add('panel-open');
   }
 
   closePanels() {
     this.emoji.close();
+    this.symbols.close();
     this.settings.close();
     document.body.classList.remove('panel-open');
   }
 
-  commitEmoji(emoji) {
-    this.sink.commit(emoji);
-    // An emoji ends the word, the same as any other non-letter.
+  /** Insert something chosen from a picker, and remember that it was chosen. */
+  commitPicked(item, recentKey) {
+    this.sink.commit(item);
+    // A picked emoji or symbol ends the word, the same as any other non-letter.
     this.word.reset();
     this.refreshSuggestions();
-    const recent = [emoji, ...(this.prefs.recentEmoji ?? []).filter((e) => e !== emoji)].slice(0, 24);
-    this.savePrefs({ recentEmoji: recent });
+    const recent = [item, ...(this.prefs[recentKey] ?? []).filter((e) => e !== item)].slice(0, 24);
+    this.savePrefs({ [recentKey]: recent });
     this.editor.stats.gestures += 1;
-    this.editor.stats.chars += [...emoji].length;
+    this.editor.stats.chars += [...item].length;
     this.editor.render();
     this.haptics.fire('commit');
   }
@@ -524,6 +551,7 @@ async function main() {
     cheatSheet: document.getElementById('cheat-sheet'),
     suggestions: document.getElementById('suggestions'),
     emojiPanel: document.getElementById('emoji-panel'),
+    symbolPanel: document.getElementById('symbol-panel'),
     settingsPanel: document.getElementById('settings-panel'),
     log: document.getElementById('gesture-log'),
     imeBar: document.getElementById('ime-bar'),
@@ -558,7 +586,7 @@ async function main() {
   app.onLayoutChange = (which) => activate(which === 'v1' ? LAYOUTS[1].file : LAYOUTS[0].file);
   await activate(app.prefs.layout === 'v1' ? LAYOUTS[1].file : LAYOUTS[0].file);
   await app.loadPredictor();
-  await app.loadEmoji();
+  await app.loadPickers();
   app.refreshSuggestions();
 
   const kb = dom.keyboard;
@@ -576,6 +604,10 @@ async function main() {
   document.getElementById('open-emoji').addEventListener('pointerdown', (e) => {
     e.preventDefault();
     app.openEmoji();
+  });
+  document.getElementById('open-symbols').addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    app.openSymbols();
   });
   document.getElementById('open-settings').addEventListener('pointerdown', (e) => {
     e.preventDefault();

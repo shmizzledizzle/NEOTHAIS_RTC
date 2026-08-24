@@ -3,7 +3,7 @@
 Everything the working prototype does differently from `README.md`, and why. The README is
 treated as the specification; this file is the engineering log against it.
 
-Each item is reproducible: the unit suite (`npm test`, 119 tests) encodes the resolved
+Each item is reproducible: the unit suite (`npm test`, 122 tests) encodes the resolved
 behaviour, and `node tools/audit-collisions.mjs --strict` re-derives the layout findings
 from geometry rather than from opinion.
 
@@ -178,7 +178,7 @@ zones are resolved by angle, per the JSON.
 
 ## Verified
 
-- `npm test` — 119 unit tests over `geometry.js`, `layout.js`, `engine.js`, `predict.js`:
+- `npm test` — 122 unit tests over `geometry.js`, `layout.js`, `engine.js`, `predict.js`:
   every gesture class, both layouts, the whole alphabet, held repeat and its acceleration,
   the rolling-thumb rule, and the failure modes above as regressions.
 - `node tools/audit-collisions.mjs` — layout reachability; exits non-zero on an
@@ -463,6 +463,25 @@ themselves. `Active zone only` is now the default: it frees the hints from the w
 and places all four at an even 26px in true screen-cardinal directions, so a hint's position
 *is* its gesture. `All at once` stays available for learning the map and shrinks the primary
 to 0.29 of the band to make room; a test holds each mode to its own clearance.
+
+## 23. The symbol layers were never complete
+
+Reported: `=` is missing. It was, and so was most of its class — the two radial layers carry
+`! @ # $ % & ? *` and `' " - _ / : ; +` and nothing else, which leaves out `= < > [ ] { } \ |
+~ ^ \`` and every currency sign but the dollar.
+
+That is not something the arcs can absorb. Sixteen wheel slots are all there is, and the
+gesture budget is already spent — so symbols get a picker, third button in the chrome, sharing
+the machinery the emoji grid already uses: 307 characters across Math, Code, Brackets,
+Currency, Punctuation, Marks, Arrows and Greek, with the same recently-used row.
+
+`EmojiPanel` became `PickerPanel` in the process. It was never emoji-specific — tabs, a
+scrolling grid, and a recents category built from what gets picked — and having two copies of
+that would have been the same mistake as the two touch records in note 20.
+
+`=` also went onto the punctuation wheel, next to `+`. It is common enough in ordinary writing
+that reaching for a panel every time would be its own annoyance, and a wheel ring resizes to
+whatever it is given.
 
 ## Android system keyboard
 

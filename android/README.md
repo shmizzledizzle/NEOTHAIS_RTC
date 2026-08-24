@@ -2,7 +2,7 @@
 
 An `InputMethodService` that hosts the web prototype in a WebView and turns its output
 into `InputConnection` calls. The gesture engine is not reimplemented: `geometry.js`,
-`layout.js` and `engine.js` are the same files the browser demo runs and the 119-test suite
+`layout.js` and `engine.js` are the same files the browser demo runs and the 122-test suite
 covers, staged into the APK's assets at build time from the repo root. There is one source
 of truth for the input logic.
 
@@ -46,8 +46,9 @@ Same gestures as the web prototype:
 | tap a suggestion chip | swap the typed prefix for that word |
 | swipe on H and keep holding | delete repeatedly, accelerating — works on the inward swipe too |
 
-The three buttons between the arcs open the emoji picker, the settings panel, and the system
-keyboard switcher. Settings covers letter size, hint density, suggestions, haptics, reduced
+The four buttons between the arcs open the emoji picker, the symbol picker (`=` and the rest
+of what the radial layers have no room for), the settings panel, and the system keyboard
+switcher. Settings covers letter size, hint density, suggestions, haptics, reduced
 motion, keyboard height and layout; it is reachable from the keyboard itself because as a
 system keyboard there is nowhere else to put it.
 

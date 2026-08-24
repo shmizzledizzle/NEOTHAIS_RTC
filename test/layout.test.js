@@ -153,3 +153,12 @@ test('all bigrams promised in §1.4 have a chord', () => {
     assert.ok(outputs.has(bigram), `missing chord for "${bigram}"`);
   }
 });
+
+test('the punctuation layer reaches the everyday symbols', () => {
+  for (const file of [V1, V2]) {
+    const items = new Set(layout(file).layers.PUNCT.rings.flatMap((r) => r.items));
+    for (const ch of ['=', '.', ',', '?', '!', '-', ':', "'"]) {
+      assert.ok(items.has(ch), `${file}: PUNCT is missing ${ch}`);
+    }
+  }
+});

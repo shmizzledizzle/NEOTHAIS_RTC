@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const EMOJI = JSON.parse(readFileSync(join(ROOT, 'data/emoji-en.json'), 'utf8'));
+const SYMBOLS = JSON.parse(readFileSync(join(ROOT, 'data/symbols-en.json'), 'utf8'));
 
 /**
  * Just enough DOM for the panels to build themselves.
@@ -89,7 +90,7 @@ class El {
 
 globalThis.document = { createElement: (tag) => new El(tag) };
 
-const { EmojiPanel, SettingsPanel } = await import('../src/panels.js');
+const { PickerPanel, SettingsPanel } = await import('../src/panels.js');
 
 // ------------------------------------------------------------------ emoji data
 
@@ -113,8 +114,9 @@ function emojiPanel() {
   const root = new El('div');
   const picked = [];
   const closed = [];
-  const panel = new EmojiPanel({
+  const panel = new PickerPanel({
     root,
+    label: 'Emoji',
     onPick: (e) => picked.push(e),
     onClose: () => closed.push(true),
   });
@@ -163,9 +165,38 @@ test('the close button reports out', () => {
 
 test('the panel stays shut with no data rather than opening empty', () => {
   const root = new El('div');
-  const panel = new EmojiPanel({ root, onPick: () => {}, onClose: () => {} });
+  const panel = new PickerPanel({ root, onPick: () => {}, onClose: () => {} });
   panel.open();
   assert.notEqual(panel.isOpen, true);
+});
+
+// ------------------------------------------------------------------ symbols
+
+test('the symbol set carries the characters the arcs have no room for', () => {
+  const all = new Set(SYMBOLS.categories.flatMap((c) => c.items));
+  // "=" was the reported omission; these are the rest of the same class.
+  for (const ch of ['=', '<', '>', '[', ']', '{', '}', '\\', '|', '~', '^', '`', '€', '£', '°', '—']) {
+    assert.ok(all.has(ch), `missing ${ch}`);
+  }
+  for (const c of SYMBOLS.categories) {
+    assert.ok(c.name && c.icon && c.items.length, `${c.name} is malformed`);
+    assert.deepEqual([...new Set(c.items)], c.items, `${c.name} repeats itself`);
+  }
+});
+
+test('the same picker drives symbols as drives emoji', () => {
+  const root = new El('div');
+  const picked = [];
+  const panel = new PickerPanel({
+    root, label: 'Symbols', onPick: (s) => picked.push(s), onClose: () => {},
+  });
+  panel.setData(SYMBOLS);
+  panel.open();
+  assert.equal(root.find('panel-tab').length, SYMBOLS.categories.length);
+  const equals = root.find('emoji').find((c) => c.textContent === '=');
+  assert.ok(equals, 'the Math tab should open on "="');
+  equals.fire('pointerdown');
+  assert.deepEqual(picked, ['=']);
 });
 
 // ------------------------------------------------------------------ settings panel

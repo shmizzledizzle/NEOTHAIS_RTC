@@ -10,15 +10,22 @@
  * buttons in the keyboard chrome instead.
  */
 
-/** Emoji are committed as text; anything non-letter also ends the current word. */
-export class EmojiPanel {
+/**
+ * A categorised grid of things to insert — emoji, or symbols the arcs have no room for.
+ *
+ * Identical machinery either way: tabs across the top, a scrolling grid, a recently-used
+ * category that builds itself from what gets picked. Everything commits as text through the
+ * same sink the gesture engine uses, so a non-letter also ends the current word.
+ */
+export class PickerPanel {
   /**
    * @param {{root: HTMLElement, onPick: (emoji: string) => void, onClose: () => void}} opts
    */
-  constructor({ root, onPick, onClose }) {
+  constructor({ root, onPick, onClose, label = 'Picker' }) {
     this.root = root;
     this.onPick = onPick;
     this.onClose = onClose;
+    this.label = label;
     this.data = null;
     this.category = 0;
     this.recent = [];
@@ -100,7 +107,7 @@ export class EmojiPanel {
     close.type = 'button';
     close.className = 'panel-close';
     close.textContent = '✕';
-    close.setAttribute('aria-label', 'Close emoji');
+    close.setAttribute('aria-label', `Close ${this.label.toLowerCase()}`);
     close.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       this.onClose();
@@ -278,9 +285,9 @@ export class SettingsPanel {
   }
 }
 
-/** Load the bundled emoji set (browser). */
-export async function loadEmoji(url = './data/emoji-en.json') {
+/** Load a bundled picker set (browser). */
+export async function loadPickerSet(url) {
   const res = await fetch(url, { cache: 'force-cache' });
-  if (!res.ok) throw new Error(`Failed to fetch emoji ${url}: HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`Failed to fetch ${url}: HTTP ${res.status}`);
   return res.json();
 }

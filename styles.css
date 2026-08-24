@@ -791,11 +791,11 @@ body.ime-mode .suggestion {
   left: 50%;
   transform: translateX(-50%);
   display: flex;
-  gap: 6px;
+  gap: 5px;
 }
 
 .kb-chrome-btn {
-  width: 38px;
+  width: 36px;
   height: 28px;
   padding: 0;
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -906,6 +906,11 @@ body.ime-mode .suggestion {
   gap: 2px;
   padding: 6px;
   -webkit-overflow-scrolling: touch;
+}
+
+.panel[aria-label='Symbols'] .emoji {
+  font-family: var(--font-mono);
+  font-size: 17px;
 }
 
 .emoji {
