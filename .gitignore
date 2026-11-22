@@ -9,3 +9,4 @@ android/.idea/
 
 # Rust build output
 native/target/
+native/shells/fcitx5/build/

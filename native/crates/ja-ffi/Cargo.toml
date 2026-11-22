@@ -1,0 +1,12 @@
+[package]
+name = "ja-ffi"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+description = "C ABI over ja-core for the Fcitx5 shell (and any other C/C++ host)"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+ja-core = { path = "../ja-core" }
