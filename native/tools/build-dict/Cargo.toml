@@ -1,0 +1,9 @@
+[package]
+name = "build-dict"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+description = "Compile the Mozc OSS dictionary sources into Neothais' .ntjd format"
+
+[dependencies]
+ja-core = { path = "../../crates/ja-core" }

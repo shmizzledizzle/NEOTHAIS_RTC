@@ -1,0 +1,21 @@
+{
+  "comment": "Input methods shipped by Neothais. Each entry names where its engine lives and which platforms host it.",
+  "methods": [
+    {
+      "id": "rtc-en",
+      "name": "NEOTHAIS RTC (English radial thumb chord)",
+      "language": "en",
+      "engine": "src/engine.js",
+      "config": ["neothais_layout_v2.json", "neothais_layout.json"],
+      "platforms": ["web", "android"]
+    },
+    {
+      "id": "flick12-ja-pc",
+      "name": "Neothais Flick-12 (Japanese, physical keyboard)",
+      "language": "ja",
+      "engine": "native/crates/ja-core",
+      "config": ["methods/flick12-ja-pc/keymap.json"],
+      "platforms": ["linux-fcitx5", "windows-tsf"]
+    }
+  ]
+}

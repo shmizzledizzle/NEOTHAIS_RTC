@@ -1,0 +1,270 @@
+{
+  "method": "flick12-ja-pc",
+  "version": "1.0.0",
+  "comment": "Each parent key is one 12-key flick cell. Slots are the flick directions: tap = no arrow, then left / up / right / down. A missing slot falls back to tap.",
+  "directions": {
+    "tap": "a",
+    "left": "i",
+    "up": "u",
+    "right": "e",
+    "down": "o"
+  },
+  "parents": {
+    "a": {
+      "tap": "あ",
+      "left": "い",
+      "up": "う",
+      "right": "え",
+      "down": "お"
+    },
+    "k": {
+      "tap": "か",
+      "left": "き",
+      "up": "く",
+      "right": "け",
+      "down": "こ"
+    },
+    "s": {
+      "tap": "さ",
+      "left": "し",
+      "up": "す",
+      "right": "せ",
+      "down": "そ"
+    },
+    "t": {
+      "tap": "た",
+      "left": "ち",
+      "up": "つ",
+      "right": "て",
+      "down": "と"
+    },
+    "n": {
+      "tap": "な",
+      "left": "に",
+      "up": "ぬ",
+      "right": "ね",
+      "down": "の"
+    },
+    "h": {
+      "tap": "は",
+      "left": "ひ",
+      "up": "ふ",
+      "right": "へ",
+      "down": "ほ"
+    },
+    "m": {
+      "tap": "ま",
+      "left": "み",
+      "up": "む",
+      "right": "め",
+      "down": "も"
+    },
+    "y": {
+      "tap": "や",
+      "left": "（",
+      "up": "ゆ",
+      "right": "）",
+      "down": "よ"
+    },
+    "r": {
+      "tap": "ら",
+      "left": "り",
+      "up": "る",
+      "right": "れ",
+      "down": "ろ"
+    },
+    "w": {
+      "tap": "わ",
+      "left": "を",
+      "up": "ん",
+      "right": "ー",
+      "down": "〜"
+    },
+    "g": {
+      "tap": "が",
+      "left": "ぎ",
+      "up": "ぐ",
+      "right": "げ",
+      "down": "ご"
+    },
+    "z": {
+      "tap": "ざ",
+      "left": "じ",
+      "up": "ず",
+      "right": "ぜ",
+      "down": "ぞ"
+    },
+    "d": {
+      "tap": "だ",
+      "left": "ぢ",
+      "up": "づ",
+      "right": "で",
+      "down": "ど"
+    },
+    "b": {
+      "tap": "ば",
+      "left": "び",
+      "up": "ぶ",
+      "right": "べ",
+      "down": "ぼ"
+    },
+    "p": {
+      "tap": "ぱ",
+      "left": "ぴ",
+      "up": "ぷ",
+      "right": "ぺ",
+      "down": "ぽ"
+    },
+    "x": {
+      "tap": "ぁ",
+      "left": "ぃ",
+      "up": "ぅ",
+      "right": "ぇ",
+      "down": "ぉ"
+    },
+    ",": {
+      "tap": "、",
+      "left": "。",
+      "up": "？",
+      "right": "！",
+      "down": "…"
+    },
+    "-": {
+      "tap": "ー"
+    },
+    ".": {
+      "tap": "。",
+      "left": "・",
+      "up": "「",
+      "right": "」",
+      "down": "…"
+    }
+  },
+  "modifier_key": "'",
+  "modifier_comment": "The ゛゜小 key: the last kana advances to the next entry of its cycle, wrapping round. Flicking a pending kana again resets it to the plain kana.",
+  "modifier_cycles": [
+    [
+      "あ",
+      "ぁ"
+    ],
+    [
+      "い",
+      "ぃ"
+    ],
+    [
+      "う",
+      "ぅ",
+      "ゔ"
+    ],
+    [
+      "え",
+      "ぇ"
+    ],
+    [
+      "お",
+      "ぉ"
+    ],
+    [
+      "か",
+      "が"
+    ],
+    [
+      "き",
+      "ぎ"
+    ],
+    [
+      "く",
+      "ぐ"
+    ],
+    [
+      "け",
+      "げ"
+    ],
+    [
+      "こ",
+      "ご"
+    ],
+    [
+      "さ",
+      "ざ"
+    ],
+    [
+      "し",
+      "じ"
+    ],
+    [
+      "す",
+      "ず"
+    ],
+    [
+      "せ",
+      "ぜ"
+    ],
+    [
+      "そ",
+      "ぞ"
+    ],
+    [
+      "た",
+      "だ"
+    ],
+    [
+      "ち",
+      "ぢ"
+    ],
+    [
+      "つ",
+      "っ",
+      "づ"
+    ],
+    [
+      "て",
+      "で"
+    ],
+    [
+      "と",
+      "ど"
+    ],
+    [
+      "は",
+      "ば",
+      "ぱ"
+    ],
+    [
+      "ひ",
+      "び",
+      "ぴ"
+    ],
+    [
+      "ふ",
+      "ぶ",
+      "ぷ"
+    ],
+    [
+      "へ",
+      "べ",
+      "ぺ"
+    ],
+    [
+      "ほ",
+      "ぼ",
+      "ぽ"
+    ],
+    [
+      "や",
+      "ゃ"
+    ],
+    [
+      "ゆ",
+      "ゅ"
+    ],
+    [
+      "よ",
+      "ょ"
+    ],
+    [
+      "わ",
+      "ゎ"
+    ]
+  ]
+}

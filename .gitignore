@@ -6,3 +6,6 @@ android/local.properties
 android/.idea/
 *.iml
 *.apk
+
+# Rust build output
+native/target/
