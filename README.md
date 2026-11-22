@@ -11,6 +11,41 @@
 > Try it: **https://shmizzledizzle.github.io/NEOTHAIS_RTC/** · install it as an Android
 > system keyboard: [`android/`](android/README.md)
 
+## Input methods
+
+Neothais carries more than one input method; [`methods/registry.json`](methods/registry.json) lists them.
+
+| method | what it is | runs on |
+| :--- | :--- | :--- |
+| `rtc-en` | **NEOTHAIS RTC**, the English radial thumb-chord keyboard specified below | web, Android |
+| `flick12-ja-pc` | **Flick-12**, Japanese for PC keyboards, modelled on the mobile 12-key flick board | Linux (Fcitx5), Windows (TSF) |
+
+### Flick-12 in one minute
+
+Press a **parent key** for the 12-key row, then an **arrow** for the flick direction:
+
+| key | row | | arrow | vowel |
+| :--- | :--- | --- | :--- | :--- |
+| `a k s t n h m y r w` | あ か さ た な は ま や ら わ | | (none) | あ-column: `h` → は |
+| `g z d b p` | が ざ だ ば ぱ | | ← | い: `h ←` → ひ |
+| `x` | ぁ (small) | | ↑ | う: `h ↑` → ふ |
+| `,` `.` `-` | 、。？！ / 。・「」 / ー | | → | え: `h →` → へ |
+| `'` | ゛゜小 cycle: つ→っ→づ, は→ば→ぱ | | ↓ | お: `h ↓` → ほ |
+
+- **Pending kana:** a kana stays pending until the next key, and arrows re-aim it: `h ↓ ↑` is ふ.
+- **Live conversion:** the text turns into kanji as you type, using the bundled Mozc OSS dictionary.
+- **Candidates:** Space opens them. ←/→ change segment, Shift+←/→ resize it, ↑/↓ change the candidate, 1–9 pick one.
+- **Suggestions:** they appear in a popup that sits below the text, or above it near the bottom of the screen. Tab steps into them.
+- **Learning:** what you pick is learned locally and never sent anywhere.
+
+Code: the Rust core is [`native/crates/ja-core`](native/crates/ja-core). The shells are in
+[`native/shells/fcitx5`](native/shells/fcitx5/README.md) and
+[`native/shells/windows-tsf`](native/shells/windows-tsf/README.md).
+`cd native && cargo test` runs its tests.
+The layout is [`methods/flick12-ja-pc/keymap.json`](methods/flick12-ja-pc/keymap.json).
+
+---
+
 # NEOTHAIS RTC (Radial Thumb Chord)
 ## Next-Generation Ergonomic Mobile Keyboard Specification
 **Document Version:** 1.0.0  

@@ -12,7 +12,7 @@ use std::ffi::{c_char, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr;
 
-use ja_core::engine::{Converter, Key, Mods, PopupKind, SegStyle, Segment};
+use ja_core::engine::{Key, Mods, PopupKind, SegStyle};
 use ja_core::{DictConverter, Dictionary, Engine, KanaOnly, Keymap, UserStore};
 
 // Key codes: keep in step with neothais_ja.h.
@@ -33,38 +33,7 @@ pub const NT_MOD_SHIFT: u32 = 1;
 pub const NT_MOD_CTRL: u32 = 2;
 pub const NT_MOD_ALT: u32 = 4;
 
-/// The two converters behind one type, so the engine is not generic across the ABI.
-enum Conv {
-    Kana(KanaOnly),
-    Dict(Box<DictConverter>),
-}
-
-impl Converter for Conv {
-    fn convert(&self, r: &str) -> Vec<Segment> {
-        match self {
-            Conv::Kana(c) => c.convert(r),
-            Conv::Dict(c) => c.convert(r),
-        }
-    }
-    fn candidates(&self, r: &str) -> Vec<String> {
-        match self {
-            Conv::Kana(c) => c.candidates(r),
-            Conv::Dict(c) => c.candidates(r),
-        }
-    }
-    fn predict(&self, p: &str, prev: Option<&str>, limit: usize) -> Vec<String> {
-        match self {
-            Conv::Kana(c) => c.predict(p, prev, limit),
-            Conv::Dict(c) => c.predict(p, prev, limit),
-        }
-    }
-    fn learn(&mut self, s: &[Segment], prev: Option<&str>) {
-        match self {
-            Conv::Kana(c) => c.learn(s, prev),
-            Conv::Dict(c) => c.learn(s, prev),
-        }
-    }
-}
+use ja_core::AnyConverter as Conv;
 
 #[derive(Default)]
 struct Snapshot {
@@ -306,10 +275,10 @@ pub unsafe extern "C" fn nt_engine_set_live_conversion(e: *mut NtEngine, on: boo
 #[no_mangle]
 pub unsafe extern "C" fn nt_engine_user_text(e: *mut NtEngine) -> *mut c_char {
     let Some(h) = engine(e) else { return ptr::null_mut() };
-    guard(ptr::null_mut(), || match &mut h.engine.converter {
-        Conv::Dict(d) if d.user.is_dirty() => {
-            d.user.mark_saved();
-            cstring(&d.user.to_text()).into_raw()
+    guard(ptr::null_mut(), || match h.engine.converter.user_store_mut() {
+        Some(u) if u.is_dirty() => {
+            u.mark_saved();
+            cstring(&u.to_text()).into_raw()
         }
         _ => ptr::null_mut(),
     })

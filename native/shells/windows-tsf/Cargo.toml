@@ -1,0 +1,32 @@
+[package]
+name = "neothais-tsf"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+description = "Neothais Flick-12 as a Windows Text Services Framework (TSF) text input processor"
+
+[lib]
+name = "neothais_tsf"
+crate-type = ["cdylib"]
+
+# Everything is Windows-only; on other hosts this builds as an empty library so the
+# workspace still builds and tests there.
+[target.'cfg(windows)'.dependencies]
+ja-core = { path = "../../crates/ja-core" }
+windows-core = "0.62"
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+    "Win32_System_Registry",
+    "Win32_System_SystemServices",
+    "Win32_System_Variant",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_TextServices",
+    "Win32_UI_WindowsAndMessaging",
+] }

@@ -257,6 +257,28 @@ impl<C: Converter> Engine<C> {
         self.idle_suggestions.clear();
     }
 
+    /// Whether [`Engine::key`] would consume this key, without changing anything.
+    ///
+    /// Hosts that must decide before delivering the key (TSF's `OnTestKeyDown`) ask this.
+    /// While something is composed, every non-shortcut key belongs to the engine; a few
+    /// of them commit and then *also* want the application to see them (an unmapped
+    /// key such as `0` while converting), and [`Engine::key`] reports those as unhandled
+    /// after committing.
+    pub fn would_consume(&self, key: Key, mods: Mods) -> bool {
+        if mods.ctrl || mods.alt {
+            return false;
+        }
+        match &self.mode {
+            Mode::Idle => match key {
+                Key::Tab => !mods.shift && !self.idle_suggestions.is_empty(),
+                Key::Char(c) => self.keymap.is_parent(c) || c.is_ascii_alphabetic(),
+                _ => false,
+            },
+            Mode::Composing { .. } => !matches!(key, Key::Other | Key::F(1..=5 | 8..=12) | Key::Char('\0'..=' ')),
+            Mode::Converting { .. } | Mode::Selecting { .. } => true,
+        }
+    }
+
     /// Handle one key press. Returns true if the engine consumed it; false means the shell
     /// must pass the key to the application (after inserting any [`Engine::take_commit`]).
     pub fn key(&mut self, key: Key, mods: Mods) -> bool {

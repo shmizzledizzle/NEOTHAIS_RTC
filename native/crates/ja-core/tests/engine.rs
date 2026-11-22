@@ -403,3 +403,44 @@ fn next_word_suggestions_vanish_on_other_keys() {
     // Tab now belongs to the application again.
     assert!(!e.key(Key::Tab, Mods::NONE));
 }
+
+// ---- would_consume --------------------------------------------------------------------
+
+/// `would_consume` must predict `key`'s answer, except for the documented
+/// commit-then-pass keys, which `would_consume` claims (the host then forwards them).
+#[test]
+fn would_consume_agrees_with_key() {
+    let keys = [
+        Key::Char('h'), Key::Char('k'), Key::Char('\''), Key::Char('c'), Key::Char('1'), Key::Char('0'),
+        Key::Char(','), Key::Left, Key::Up, Key::Right, Key::Down, Key::Space, Key::Enter, Key::Tab,
+        Key::Backspace, Key::Escape, Key::F(6), Key::F(7), Key::F(2), Key::Other,
+    ];
+    let mods = [Mods::NONE, Mods::SHIFT];
+    // Deterministic pseudo-random walks over the key set.
+    let mut seed: u64 = 0x5eed;
+    let mut next = |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % n as u64) as usize
+    };
+    let mut disagreements = vec![];
+    for _walk in 0..300 {
+        let mut a = table_engine();
+        let mut b = table_engine();
+        let mut history = vec![];
+        for _step in 0..25 {
+            let (k, m) = (keys[next(keys.len())], mods[next(2)]);
+            history.push((k, m));
+            let predicted = a.would_consume(k, m);
+            let actual = b.key(k, m);
+            a.key(k, m);
+            if predicted != actual && !(predicted && !actual && b.take_commit().len() > 0) {
+                disagreements.push(history.clone());
+            }
+            b.take_commit();
+            a.take_commit();
+        }
+    }
+    assert!(disagreements.is_empty(), "first: {:?}", disagreements.first());
+}

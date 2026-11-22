@@ -15,6 +15,6 @@ pub mod user;
 
 pub use engine::{Converter, Engine, Key, KanaOnly, Mods, Popup, PopupKind, Preedit, SegStyle, Segment, Settings};
 pub use keymap::{Dir, Keymap};
-pub use convert::DictConverter;
+pub use convert::{AnyConverter, DictConverter};
 pub use dict::Dictionary;
 pub use user::UserStore;

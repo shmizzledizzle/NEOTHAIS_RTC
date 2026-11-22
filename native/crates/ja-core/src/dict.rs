@@ -324,8 +324,12 @@ pub struct ReadingRef {
     count: u32,
 }
 
+/// The dictionary image: a `Vec<u8>`, or anything else that derefs to bytes, such as a
+/// memory-mapped file shared between processes.
+pub type DictSource = Box<dyn AsRef<[u8]> + Send + Sync>;
+
 pub struct Dictionary {
-    data: Vec<u8>,
+    source: DictSource,
     dim: usize,
     words_per_row: usize,
     n_ids: usize,
@@ -344,6 +348,12 @@ pub struct Dictionary {
 
 impl Dictionary {
     pub fn from_bytes(data: Vec<u8>) -> Result<Dictionary, String> {
+        Dictionary::from_source(Box::new(data))
+    }
+
+    /// Load from any byte source; nothing is copied.
+    pub fn from_source(source: DictSource) -> Result<Dictionary, String> {
+        let data: &[u8] = (*source).as_ref();
         if data.len() < HEADER || &data[0..4] != MAGIC {
             return Err("not a Neothais dictionary (.ntjd)".into());
         }
@@ -366,7 +376,7 @@ impl Dictionary {
             return Err("dictionary file is truncated or corrupt".into());
         }
         Ok(Dictionary {
-            data,
+            source,
             dim,
             words_per_row: w,
             n_ids,
@@ -384,23 +394,28 @@ impl Dictionary {
         })
     }
 
+    #[inline]
+    fn data(&self) -> &[u8] {
+        (*self.source).as_ref()
+    }
+
     fn u16_at(&self, i: usize) -> u16 {
-        u16::from_le_bytes([self.data[i], self.data[i + 1]])
+        u16::from_le_bytes([self.data()[i], self.data()[i + 1]])
     }
     fn i16_at(&self, i: usize) -> i16 {
-        i16::from_le_bytes([self.data[i], self.data[i + 1]])
+        i16::from_le_bytes([self.data()[i], self.data()[i + 1]])
     }
     fn u32_at(&self, i: usize) -> u32 {
-        u32::from_le_bytes(self.data[i..i + 4].try_into().unwrap())
+        u32::from_le_bytes(self.data()[i..i + 4].try_into().unwrap())
     }
     fn u64_at(&self, i: usize) -> u64 {
-        u64::from_le_bytes(self.data[i..i + 8].try_into().unwrap())
+        u64::from_le_bytes(self.data()[i..i + 8].try_into().unwrap())
     }
 
     /// The NUL-terminated blob string at `off`.
     fn blob_bytes(&self, off: u32) -> &[u8] {
         let s = self.blob_off + off as usize;
-        let tail = &self.data[s.min(self.data.len())..];
+        let tail = &self.data()[s.min(self.data().len())..];
         &tail[..tail.iter().position(|&b| b == 0).unwrap_or(tail.len())]
     }
 
@@ -510,7 +525,7 @@ impl Dictionary {
 
     pub fn pos_flags(&self, id: u16) -> u8 {
         if (id as usize) < self.n_ids {
-            self.data[self.flags_off + id as usize]
+            self.data()[self.flags_off + id as usize]
         } else {
             0
         }

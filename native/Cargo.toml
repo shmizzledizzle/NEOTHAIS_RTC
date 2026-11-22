@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/ja-core", "crates/ja-ffi", "tools/build-dict"]
+members = ["crates/ja-core", "crates/ja-ffi", "shells/windows-tsf", "tools/build-dict"]
 
 [workspace.package]
 edition = "2021"

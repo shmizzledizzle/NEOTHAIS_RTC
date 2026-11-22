@@ -569,6 +569,54 @@ failures are fatal now.
 Still unmeasured: WebView input latency with the keyboard actually selected. That is the
 one thing likely to decide whether this needs a native Kotlin port of `engine.js`.
 
+## Flick-12 (Japanese, PC keyboards)
+
+Flick-12 is a second input method, not part of the RTC spec above. Its design is in the
+README's "Input methods" section; this section records the decisions that weren't obvious.
+
+**A kana stays pending, and arrows re-aim it.** The parent key alone types the あ-column,
+which matches a 12-key tap. The kana then stays open until the next key, so a wrong arrow
+is fixed by pressing the right one. Re-aiming drops any ゛゜小 already applied. `'`
+works on the last kana even after it is locked in, because on the phone the ゛゜小 key
+comes *after* the kana.
+
+**Live conversion leaves the pending kana alone.** Converting the kana being aimed made
+the preedit flicker between readings with every arrow press (は→箸→ひ→…). Only the
+locked-in part is converted; the pending kana is shown as plain kana, in bold.
+
+**Two cost tweaks Mozc's data needs.** A plain Viterbi search over the Mozc OSS
+dictionary converts はし to は|し, because particles cost almost nothing. Mozc's segmenter
+forbids a phrase that starts with a function word, and a 5000-cost penalty on a
+sentence-initial particle does the same job. Separately, every end-of-sentence cost in
+Mozc's matrix is 0, so stems like 走っ ranked as predictions. Inflected forms other than
+the dictionary form now cost 3000 more in predictions. With both changes, conversion
+matches Mozc's `evaluation.tsv` exactly on 82.1% of sentences.
+
+**The dictionary is committed, in its own format.** Compiled naively it was 64 MB. Three
+changes brought it to 37 MB, which git packs to about 18 MB (format at the top of
+`ja-core/src/dict.rs`):
+- the connection matrix keeps only each row's most common value plus exceptions, because
+  88% of each row is that one value;
+- readings are encoded at one byte per kana instead of three;
+- strings are NUL-terminated instead of carrying length fields.
+
+Nothing is parsed at load time, so the Windows shell can memory-map the file and share it
+across processes.
+
+**TSF wants an answer before it delivers a key.** `OnTestKeyDown` must say whether a key
+will be eaten, and a key it declines never reaches `OnKeyDown`. That is why
+`Engine::would_consume` exists. A randomized test checks it against `key()` over 300 walks
+of 25 keys. Keys the engine commits *and* passes on (an unmapped `0` while converting) are
+claimed, and the shell types them itself after the commit.
+
+**Learning is per segment as well as per word.** A choice that spans several dictionary
+words (派し for はし) cannot be reached by lowering one word's cost. Learned segments go
+into the lattice as nodes of their own.
+
+Status:
+- Linux/Fcitx5: built and used on the dev machine.
+- Windows/TSF: type-checked from Linux only. The gaps are listed in its README.
+
 ## Not done
 
 - **iOS.** No `UIInputViewController` binding; there is no Xcode here. The same split

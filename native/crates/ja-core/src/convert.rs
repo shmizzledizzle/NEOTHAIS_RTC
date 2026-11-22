@@ -305,6 +305,49 @@ impl Converter for DictConverter {
     }
 }
 
+/// The dictionary converter or the kana-only fallback, as one type, for hosts that decide
+/// at runtime (a dictionary may be missing or rejected).
+pub enum AnyConverter {
+    Kana(crate::engine::KanaOnly),
+    Dict(Box<DictConverter>),
+}
+
+impl AnyConverter {
+    pub fn user_store_mut(&mut self) -> Option<&mut UserStore> {
+        match self {
+            AnyConverter::Dict(d) => Some(&mut d.user),
+            AnyConverter::Kana(_) => None,
+        }
+    }
+}
+
+impl Converter for AnyConverter {
+    fn convert(&self, r: &str) -> Vec<Segment> {
+        match self {
+            AnyConverter::Kana(c) => c.convert(r),
+            AnyConverter::Dict(c) => c.convert(r),
+        }
+    }
+    fn candidates(&self, r: &str) -> Vec<String> {
+        match self {
+            AnyConverter::Kana(c) => c.candidates(r),
+            AnyConverter::Dict(c) => c.candidates(r),
+        }
+    }
+    fn predict(&self, p: &str, prev: Option<&str>, limit: usize) -> Vec<String> {
+        match self {
+            AnyConverter::Kana(c) => c.predict(p, prev, limit),
+            AnyConverter::Dict(c) => c.predict(p, prev, limit),
+        }
+    }
+    fn learn(&mut self, s: &[Segment], prev: Option<&str>) {
+        match self {
+            AnyConverter::Kana(c) => c.learn(s, prev),
+            AnyConverter::Dict(c) => c.learn(s, prev),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
